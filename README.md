@@ -1,5 +1,9 @@
 # The Quiet House
 
+[![make.fun](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/c/best-curling-game-20261228-2125)
+[![rank](https://make.fun/badge/best-curling-game-20261228-2125/ggd180792-a11y/the-quiet-house-curling/rank.svg)](https://make.fun/c/best-curling-game-20261228-2125)
+[![reward](https://make.fun/badge/best-curling-game-20261228-2125/ggd180792-a11y/the-quiet-house-curling/reward.svg)](https://make.fun/c/best-curling-game-20261228-2125)
+
 A curling match at dusk, in the browser, offline. Ember (you) against Frost,
 an AI skip that reads the house and searches real simulated shots — or two
 players on one sheet.
