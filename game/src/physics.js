@@ -32,8 +32,9 @@ export function anyMoving(stones) {
 }
 
 /** Speed a stone needs at the hack to slide `distance` and stop, unswept. */
-export function drawSpeedFor(distance) {
-  return Math.sqrt(2 * ICE.friction * Math.max(0, distance));
+export function drawSpeedFor(distance, ice = null) {
+  const friction = ICE.friction * (ice ? ice.frictionScale : 1);
+  return Math.sqrt(2 * friction * Math.max(0, distance));
 }
 
 /**
@@ -42,7 +43,7 @@ export function drawSpeedFor(distance) {
  * `onCollide(a, b, impactSpeed)` fires for each fresh stone contact.
  * Returns true while anything is still moving.
  */
-export function stepPhysics(stones, dt, sweep = null, onCollide = null) {
+export function stepPhysics(stones, dt, sweep = null, onCollide = null, ice = null) {
   for (const stone of stones) {
     if (!stone.active) continue;
     const speed = stoneSpeed(stone);
@@ -55,15 +56,23 @@ export function stepPhysics(stones, dt, sweep = null, onCollide = null) {
     // why a draw bends late, near the house, and why sweeping straightens it.
     if (stone.spin !== 0) {
       const lateBend = Math.min(1.15, Math.max(0.35, 1.3 - speed / 8));
-      const curl = ICE.curlAccel * lateBend * (1 - warmth * (1 - ICE.sweptCurlFactor));
+      const curl = ICE.curlAccel * (ice ? ice.curlScale : 1) * lateBend * (1 - warmth * (1 - ICE.sweptCurlFactor));
       const px = -stone.vy / speed;
       const py = stone.vx / speed;
       stone.vx += px * curl * Math.sign(stone.spin) * dt;
       stone.vy += py * curl * Math.sign(stone.spin) * dt;
     }
 
+    // Directional sweeping: brushes worked on one side of the line can
+    // coax the stone a whisper that way. A/D while sweeping chooses a side.
+    if (warmth > 0 && sweep.bias) {
+      stone.vy += sweep.bias * 0.035 * warmth * dt;
+    }
+
     // Friction: a steady deceleration along the direction of travel.
-    const friction = ICE.friction - warmth * (ICE.friction - ICE.sweptFriction);
+    const baseFriction = ICE.friction * (ice ? ice.frictionScale : 1);
+    const sweptFriction = ICE.sweptFriction * (ice ? ice.frictionScale : 1);
+    const friction = baseFriction - warmth * (baseFriction - sweptFriction);
     const newSpeed = Math.max(0, speed - friction * dt);
     if (newSpeed < ICE.stopSpeed && speed < 0.35) {
       stone.vx = 0;
@@ -146,7 +155,7 @@ export function deliverStone(team, angle, speed, curl) {
  * Simulate a whole shot on a clone of `stones` and return the resting stones.
  * The AI searches with this; the player's preview uses previewPath instead.
  */
-export function simulateShot(stones, team, angle, speed, curl, sweepPlan = null) {
+export function simulateShot(stones, team, angle, speed, curl, sweepPlan = null, ice = null) {
   const sim = cloneStones(stones);
   const thrown = deliverStone(team, angle, speed, curl);
   thrown.id = -1;
@@ -156,18 +165,18 @@ export function simulateShot(stones, team, angle, speed, curl, sweepPlan = null)
     const sweep = sweepPlan && sweepPlan(thrown, t)
       ? { stoneId: thrown.id, intensity: 1 }
       : null;
-    if (!stepPhysics(sim, dt, sweep)) break;
+    if (!stepPhysics(sim, dt, sweep, null, ice)) break;
   }
   return sim;
 }
 
 /** Dotted aim line: where this shot would travel with no stones in the way. */
-export function previewPath(angle, speed, curl) {
+export function previewPath(angle, speed, curl, ice = null) {
   const ghost = deliverStone(0, angle, speed, curl);
   const points = [{ x: ghost.x, y: ghost.y }];
   const dt = 1 / 30;
   for (let t = 0; t < 14; t += dt) {
-    const moving = stepPhysics([ghost], dt);
+    const moving = stepPhysics([ghost], dt, null, null, ice);
     if (points.length === 0 || Math.hypot(ghost.x - points[points.length - 1].x, ghost.y - points[points.length - 1].y) > 0.55) {
       points.push({ x: ghost.x, y: ghost.y });
     }

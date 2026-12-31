@@ -33,6 +33,14 @@ export const ICE = {
   maxSpeed: 10.6,
 };
 
+// The ice changes a little every end, the way a real sheet does as the
+// evening wears on. Skips read it; the physics, preview and AI all obey it.
+export const ICE_CONDITIONS = [
+  { id: 'true', label: 'True ice', note: 'honest weight, honest curl', frictionScale: 1, curlScale: 1 },
+  { id: 'keen', label: 'Keen ice', note: 'fast and swingy — ease off the weight', frictionScale: 0.92, curlScale: 1.14 },
+  { id: 'heavy', label: 'Heavy ice', note: 'slow and straight — give it more', frictionScale: 1.09, curlScale: 0.87 },
+];
+
 export const TEAMS = [
   { name: 'EMBER', short: 'Ember', color: '#e2483d', dark: '#8f241c', light: '#ffb3a3' },
   { name: 'FROST', short: 'Frost', color: '#2e7fd9', dark: '#174a82', light: '#a9d4ff' },

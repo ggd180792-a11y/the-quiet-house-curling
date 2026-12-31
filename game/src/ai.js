@@ -116,18 +116,18 @@ export function chooseAiShot(stones, team, context) {
 
   for (const target of candidateTargets(stones, team, context)) {
     const distance = Math.hypot(target.x - SHEET.hackX, target.y);
-    const baseSpeed = drawSpeedFor(distance) * target.speedFactor;
+    const baseSpeed = drawSpeedFor(distance, context.ice) * target.speedFactor;
     const baseAngle = Math.atan2(target.y, target.x - SHEET.hackX);
 
     for (const curl of [1, -1]) {
       // Aim off the line by roughly the curl the stone will take, then let
       // the simulation search around that line.
-      const curlOffset = curl * (target.kind === 'takeout' ? 0.016 : 0.044);
+      const curlOffset = curl * (target.kind === 'takeout' ? 0.016 : 0.044) * (context.ice ? context.ice.curlScale : 1);
       for (const angleStep of angleSteps) {
         for (const speedStep of speedSteps) {
           const angle = baseAngle - curlOffset + angleStep;
           const speed = baseSpeed * speedStep;
-          const resting = simulateShot(stones, team, angle, speed, curl);
+          const resting = simulateShot(stones, team, angle, speed, curl, null, context.ice);
           const value = evaluatePosition(resting, team, evalContext)
             + (target.kind === 'guard' && context.deliveryNumber <= 4
               ? (context.hammer !== team ? 7.5 : 2.6) // without hammer, guard first and steal later
@@ -150,11 +150,11 @@ export function chooseAiShot(stones, team, context) {
 }
 
 /** Should the brushes come out for this sliding stone? */
-export function aiWantsSweep(stone, stones, team) {
+export function aiWantsSweep(stone, stones, team, ice = null) {
   if (stone.x < SHEET.hogX - 2.5) return false;
   const speed = Math.hypot(stone.vx, stone.vy);
   const remaining = Math.max(0, SHEET.teeX - stone.x);
-  const needed = drawSpeedFor(remaining);
+  const needed = drawSpeedFor(remaining, ice);
   // Sweep when the stone is dying short of the house, or curling off line.
   return speed < needed * 1.02 && speed > 0.4;
 }

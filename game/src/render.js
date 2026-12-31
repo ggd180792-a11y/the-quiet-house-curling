@@ -2,7 +2,7 @@
 // handles, sweepers and their brush trail, and a scoreboard that always shows
 // the end, the hammer and the score. Everything is drawn, nothing is loaded.
 import { ICE, SHEET, STAGE, STONE_RADIUS, TEAMS, UI, VIEW, worldToStage } from './config.js';
-import { stoneSpeed } from './physics.js';
+import { drawSpeedFor, stoneSpeed } from './physics.js';
 
 const INK = '#eaf3fb';
 const DIM = '#9db8cc';
@@ -340,6 +340,14 @@ export function createRenderer(canvas) {
     ctx.fillStyle = 'rgba(255,255,255,0.5)';
     roundRect(-r * 0.52, -r * 0.17, r * 1.04, r * 0.13, r * 0.07);
     ctx.fill();
+    if (stone.team === 1) {
+      // Frost handles carry two pale dots, Ember's a solid bar — the teams
+      // stay tellable apart without relying on red against blue.
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      for (const dx of [-r * 0.3, r * 0.3]) {
+        ctx.beginPath(); ctx.arc(dx, 0, r * 0.11, 0, Math.PI * 2); ctx.fill();
+      }
+    }
     ctx.restore();
 
     if (!ghost && game.countingIds.includes(stone.id)) {
@@ -567,6 +575,118 @@ export function createRenderer(canvas) {
     }, game);
   }
 
+  // Broadcast inset: the house magnified, so counting stones read at a glance
+  // even while the whole sheet is on screen.
+  function drawHouseCam(game) {
+    if (game.phase === 'menu') return;
+    const cx = 148;
+    const cy = 218;
+    const radius = 70;
+    const scale = 30; // px per world metre inside the inset
+    const map = (x, y) => ({
+      x: cx + (x - SHEET.teeX) * scale,
+      y: cy + y * scale,
+    });
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, radius + 5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(10,28,44,0.92)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(140,190,230,0.55)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.clip();
+    const ice = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius, cy + radius);
+    ice.addColorStop(0, '#e8f3fa');
+    ice.addColorStop(1, '#d3e6f2');
+    ctx.fillStyle = ice;
+    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+    const colors = ['#2e7fd9', '#f4f9fc', '#d93a2e', '#f4f9fc'];
+    SHEET.rings.forEach((ring, i) => {
+      ctx.fillStyle = colors[i];
+      ctx.beginPath(); ctx.arc(cx, cy, ring * scale, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.strokeStyle = 'rgba(70,120,165,0.5)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(cx - radius, cy); ctx.lineTo(cx + radius, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy - radius); ctx.lineTo(cx, cy + radius); ctx.stroke();
+    for (const stone of game.stones) {
+      if (!stone.active || stone.x < SHEET.teeX - 2.7) continue;
+      const p = map(stone.x, stone.y);
+      const r = STONE_RADIUS * scale;
+      const team = TEAMS[stone.team];
+      ctx.fillStyle = 'rgba(30,60,90,0.3)';
+      ctx.beginPath(); ctx.ellipse(p.x + 2, p.y + 3, r, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#6d7a85';
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = team.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.62, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = team.dark;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      if (game.countingIds.includes(stone.id)) {
+        ctx.strokeStyle = GOLD;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.35, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+    ctx.restore();
+    roundRect(cx - 42, cy + radius - 24, 84, 18, 9);
+    ctx.fillStyle = 'rgba(10,28,44,0.85)';
+    ctx.fill();
+    text('HOUSE CAM', cx, cy + radius - 14, 11, INK, 'center', 800);
+  }
+
+  // The skip stands behind the house with a broom on the ice, calling the shot.
+  function drawSkip(game) {
+    if (game.phase !== 'sliding' && game.phase !== 'aim') return;
+    const team = TEAMS[game.phase === 'sliding'
+      ? (game.stones.find((s) => s.delivered && s.active) || {}).team ?? game.thrower
+      : game.thrower];
+    const body = worldToStage(SHEET.teeX + 2.15, -2.30);
+    drawPerson(body, -0.85, 0.5, team, game, null, 1.9);
+    // Broom planted beside them.
+    ctx.strokeStyle = '#8a6a42';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(body.x + 10, body.y + 4);
+    ctx.lineTo(body.x + 20, body.y + 24);
+    ctx.stroke();
+    ctx.fillStyle = '#f2c14e';
+    roundRect(body.x + 14, body.y + 22, 13, 6, 3);
+    ctx.fill();
+
+    if (game.phase !== 'sliding') return;
+    const stone = game.stones.find((s) => s.delivered && s.active);
+    if (!stone || stone.x < SHEET.hogX - 5) return;
+    const speed = stoneSpeed(stone);
+    const needed = drawSpeedFor(Math.max(0, SHEET.teeX - stone.x), game.ice);
+    let call = null;
+    if (game.sweep.intensity > 0.65) call = 'HURRY HARD!';
+    else if (speed > 0.4 && speed < needed * 0.82) call = 'HURRY!';
+    else if (speed > needed * 1.3 && stone.x < SHEET.teeX) call = 'WHOA!';
+    if (!call) return;
+    ctx.font = '800 14px system-ui, sans-serif';
+    const w = ctx.measureText(call).width + 20;
+    const bx = Math.min(body.x - w / 2, STAGE.width - w - 16);
+    const by = body.y - 52;
+    roundRect(bx, by, w, 28, 14);
+    ctx.fillStyle = 'rgba(10,28,44,0.92)';
+    ctx.fill();
+    ctx.strokeStyle = team.color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(body.x - 4, by + 28);
+    ctx.lineTo(body.x + 6, by + 28);
+    ctx.lineTo(body.x, by + 38);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(10,28,44,0.92)';
+    ctx.fill();
+    text(call, bx + w / 2, by + 15, 14, INK, 'center', 800);
+  }
+
   // At the count, each counting stone carries its distance from the pin.
   function drawCountingLabels(game) {
     if (game.phase !== 'endScore' && game.phase !== 'matchOver') return;
@@ -737,6 +857,7 @@ export function createRenderer(canvas) {
       else button(UI.rematch, 'PLAY AGAIN', { primary: true, size: 18 });
     }
     if (game.phase !== 'menu') {
+      if (game.ice) text(`${game.ice.label.toUpperCase()} · ${game.ice.note}`, 82, 672, 12, DIM, 'left', 700);
       const parts = [];
       for (let e = 0; e < game.totalEnds; e++) {
         const entry = game.endScores && game.endScores[e];
@@ -784,7 +905,8 @@ export function createRenderer(canvas) {
       'AIM      mouse, or arrow keys        WEIGHT   wheel, or W / S',
       'CURL     A / D chooses the bend      DELIVER  Space, Enter, or click',
       'SWEEP    hold mouse or Space and work it up and down: the stone',
-      '            runs straighter and farther on warmed ice.',
+      '            runs straighter and farther on warmed ice. A/D while',
+      '            sweeping coaxes the line sideways. Ice changes per end.',
       'SHOTS    1 Guard · 2 Draw · 3 Freeze · 4 Takeout',
       '',
       'First four stones: guards in front of the house cannot be removed',
@@ -811,7 +933,9 @@ export function createRenderer(canvas) {
     for (const stone of stones) drawStone(stone, game);
     drawThrower(game);
     drawSweepers(game);
+    drawSkip(game);
     drawCountingLabels(game);
+    drawHouseCam(game);
     drawScoreboard(game);
     drawBottomPanel(game);
     drawMenu(game);

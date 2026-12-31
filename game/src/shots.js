@@ -9,7 +9,7 @@ export const SHOT_SCENES = {
   // Cover: third end, Ember sweeping a draw toward a contested button.
   cover: {
     phase: 'sliding',
-    end: 3, totalEnds: 4, scores: [4, 3], endScores: [[2, 0], [2, 3]], hammer: 0, thrower: 0,
+    end: 3, totalEnds: 4, scores: [4, 3], endScores: [[2, 0], [2, 3]], hammer: 0, thrower: 0, ice: 'keen',
     stonesThrown: [6, 6],
     resting: [
       [1, SHEET.teeX + 0.18, -0.30],   // Frost counting, near the button
@@ -21,7 +21,7 @@ export const SHOT_SCENES = {
       [1, SHEET.teeX - 1.45, -1.35],
       [0, SHEET.teeX - 1.15, 1.55],
     ],
-    thrown: { team: 0, x: 10.4, y: 1.05, vx: 4.9, vy: -0.30, spin: 1.4, sweep: true, runFor: 1.25 },
+    thrown: { team: 0, x: 6.6, y: 1.15, vx: 5.1, vy: -0.34, spin: 1.4, sweep: true, runFor: 1.55 },
     message: '',
   },
   // Aim: the skip's broom on the button, curl line bending in, weight set.
@@ -44,7 +44,7 @@ export const SHOT_SCENES = {
   // Takeout: Ember's stone has just clacked Frost's counter out of the house.
   takeout: {
     phase: 'sliding',
-    end: 4, totalEnds: 4, scores: [5, 5], endScores: [[2, 0], [1, 3], [2, 2]], hammer: 0, thrower: 0,
+    end: 4, totalEnds: 4, scores: [5, 5], endScores: [[2, 0], [1, 3], [2, 2]], hammer: 0, thrower: 0, ice: 'heavy',
     stonesThrown: [7, 7],
     resting: [
       [0, SHEET.teeX + 0.65, 0.95],

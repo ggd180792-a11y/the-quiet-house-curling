@@ -3,7 +3,7 @@
 // the hammer passing to the team that did not score, and Frost, an AI skip
 // that searches real simulated shots. ?shot=cover|aim|takeout|score stages
 // the screenshot scenes from shots.js instead of running the match.
-import { DEFAULT_ENDS, ICE, SHEET, STONES_PER_END, TEAMS, UI, VIEW, insideRect, stageToWorld } from './config.js';
+import { DEFAULT_ENDS, ICE, ICE_CONDITIONS, SHEET, STONES_PER_END, TEAMS, UI, VIEW, insideRect, stageToWorld } from './config.js';
 import { anyMoving, cloneStones, deliverStone, drawSpeedFor, makeStone, previewPath, simulateShot, stepPhysics, stoneSpeed } from './physics.js';
 import { countingNow, distanceToButton, freeGuardViolation, inFreeGuardZone, inHouse, nextHammer, scoreEnd, settleStones, throwerForStone } from './rules.js';
 import { aiWantsSweep, chooseAiShot } from './ai.js';
@@ -22,6 +22,7 @@ const game = {
   phase: 'menu',
   mode: 'ai',
   difficulty: 'skip', // club | skip | champion — how steady Frost's hand is
+  ice: ICE_CONDITIONS[0],
   totalEnds: DEFAULT_ENDS,
   end: 1,
   scores: [0, 0],
@@ -71,21 +72,21 @@ function aimAt(targetX, targetY, weightFactor = game.aim.weightFactor, preset = 
     y: clamp(targetY, -SHEET.halfWidth + 0.3, SHEET.halfWidth - 0.3),
   };
   const distance = Math.hypot(target.x - SHEET.hackX, target.y);
-  const speed = clamp(drawSpeedFor(distance) * weightFactor, ICE.minSpeed, ICE.maxSpeed);
-  const curlOffset = game.aim.curl * 0.046 * (drawSpeedFor(distance) / speed);
+  const speed = clamp(drawSpeedFor(distance, game.ice) * weightFactor, ICE.minSpeed, ICE.maxSpeed);
+  const curlOffset = game.aim.curl * 0.046 * game.ice.curlScale * (drawSpeedFor(distance, game.ice) / speed);
   game.aim.target = target;
   game.aim.weightFactor = weightFactor;
   game.aim.preset = preset;
   game.aim.speed = speed;
   game.aim.angle = Math.atan2(target.y, target.x - SHEET.hackX) - curlOffset;
-  game.aim.preview = previewPath(game.aim.angle, game.aim.speed, game.aim.curl);
+  game.aim.preview = previewPath(game.aim.angle, game.aim.speed, game.aim.curl, game.ice);
   game.projection = projectShot();
 }
 
 /** Play the aimed shot out in the real physics (no sweeping) and name the result. */
 function projectShot() {
   if (game.phase !== 'aim') return '';
-  const resting = simulateShot(game.stones, game.thrower, game.aim.angle, game.aim.speed, game.aim.curl);
+  const resting = simulateShot(game.stones, game.thrower, game.aim.angle, game.aim.speed, game.aim.curl, null, game.ice);
   const thrown = resting[resting.length - 1];
   const removed = settleStones(resting, thrown ? thrown.id : -1);
   const counting = scoreEnd(resting);
@@ -140,6 +141,10 @@ function refreshCounting() {
 }
 
 function startEnd() {
+  // First end is true ice while everyone learns the sheet; after that the
+  // evening changes it a little, and the skip has to read it.
+  game.ice = game.end === 1 ? ICE_CONDITIONS[0]
+    : ICE_CONDITIONS[Math.floor(Math.random() * ICE_CONDITIONS.length)];
   game.stones = [];
   game.stonesThrown = [0, 0];
   game.trail = [];
@@ -148,8 +153,8 @@ function startEnd() {
   game.thrower = throwerForStone(game.hammer, game.stonesThrown);
   game.phase = 'aim';
   game.message = game.end > game.totalEnds
-    ? 'Extra end — next score wins the match'
-    : `${TEAMS[1 - game.hammer].short} throws first, ${TEAMS[game.hammer].short} holds the hammer`;
+    ? `Extra end — next score wins · ${game.ice.label.toLowerCase()}`
+    : `${game.ice.label} — ${game.ice.note}`;
   game.aim.curl = 1;
   applyPreset('draw');
   aiStage = 0;
@@ -299,13 +304,17 @@ function updateSliding(dt, input) {
   game.slideTime = slidingFor;
   const stone = game.stones.find((s) => s.delivered && s.active);
   let intensity = 0;
+  let bias = 0;
   if (stone && slidingFor > 0.45 && stoneSpeed(stone) > 0.3) {
     if (game.mode === 'ai' && stone.team === 1) {
-      intensity = game.lastShotKind !== 'guard' && aiWantsSweep(stone, game.stones, 1) ? 0.9 : 0;
+      intensity = game.lastShotKind !== 'guard' && aiWantsSweep(stone, game.stones, 1, game.ice) ? 0.9 : 0;
+      bias = Math.max(-1, Math.min(1, -stone.y * 0.7)); // coax it back to the line
     } else {
       intensity = input.sweepIntensity();
+      bias = input.sweepBias();
     }
   }
+  game.sweep.bias = bias;
   game.sweep.intensity = intensity;
   game.sweep.stoneId = stone ? stone.id : null;
 
@@ -313,11 +322,11 @@ function updateSliding(dt, input) {
   const subDt = dt / steps;
   for (let i = 0; i < steps; i++) {
     stepPhysics(game.stones, subDt,
-      intensity > 0 && stone ? { stoneId: stone.id, intensity } : null,
+      intensity > 0 && stone ? { stoneId: stone.id, intensity, bias } : null,
       (a, b, impact) => {
         audio.clack(impact);
         if (impact > 2.2) game.message = 'Clack — that one moved';
-      });
+      }, game.ice);
   }
 
   if (stone && intensity > 0.08 && stoneSpeed(stone) > 0.4) {
@@ -352,13 +361,14 @@ function updateAi(dt) {
       stonesThrown: game.stonesThrown,
       deliveryNumber: game.stonesThrown[0] + game.stonesThrown[1] + 1,
       difficulty: game.difficulty,
+      ice: game.ice,
     });
     game.aim.angle = shot.angle;
     game.aim.speed = shot.speed;
     game.aim.curl = shot.curl;
     game.aim.preset = shot.kind;
     game.aim.target = { x: SHEET.teeX, y: 0 };
-    game.aim.preview = previewPath(shot.angle, shot.speed, shot.curl);
+    game.aim.preview = previewPath(shot.angle, shot.speed, shot.curl, game.ice);
     game.aim.target = { ...game.aim.preview.rest };
     game.message = {
       guard: 'Frost calls the guard',
@@ -494,6 +504,7 @@ function stageMenuStones() {
   game.thrower = 1;
   game.stonesThrown = [0, 0];
   game.message = '';
+  game.ice = ICE_CONDITIONS[0];
 }
 
 /** Stage a screenshot scene and freeze it mid-story. */
@@ -515,6 +526,7 @@ function stageShot(name) {
   game.trail = [];
   game.time = 1.0;
   game.slideTime = scene.slideTime !== undefined ? scene.slideTime : 2;
+  game.ice = ICE_CONDITIONS.find((c) => c.id === scene.ice) || ICE_CONDITIONS[0];
   game.shotNote = scene.shotNote || '';
   game.frozenShot = true;
 
@@ -535,7 +547,7 @@ function stageShot(name) {
     const dt = 1 / 120;
     let trailClock = 0;
     for (let elapsed = 0; elapsed < t.runFor; elapsed += dt) {
-      stepPhysics(game.stones, dt, t.sweep ? { stoneId: stone.id, intensity: 0.95 } : null);
+      stepPhysics(game.stones, dt, t.sweep ? { stoneId: stone.id, intensity: 0.95 } : null, null, game.ice);
       trailClock -= dt;
       if (t.sweep && trailClock <= 0) {
         game.trail.push({ x: stone.x, y: stone.y, age: 0 });

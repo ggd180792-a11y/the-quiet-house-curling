@@ -109,6 +109,12 @@ export function createInput(canvas) {
       const byKey = state.keys.has(' ') ? 0.85 : 0;
       return Math.min(1, Math.max(byMouse, byKey));
     },
+    /** Directional sweeping: hold A or D while sweeping to coax the line. */
+    sweepBias() {
+      if (state.keys.has('a') || state.keys.has('q')) return -1;
+      if (state.keys.has('d') || state.keys.has('e')) return 1;
+      return 0;
+    },
     /** Hold F while a stone runs to hurry it along. */
     fastForward() {
       return state.keys.has('f');
