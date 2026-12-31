@@ -5,6 +5,7 @@ export function createAudio() {
   let ctx = null;
   let master = null;
   let rumble = null;
+  let brush = null;
   let muted = false;
 
   function ensure() {
@@ -57,6 +58,32 @@ export function createAudio() {
         const level = Math.min(0.22, speed * 0.028) * (sweeping ? 1.5 : 1);
         rumble.gain.gain.setTargetAtTime(speed > 0.25 ? level : 0, ctx.currentTime, 0.08);
         rumble.filter.frequency.setTargetAtTime(240 + speed * 70 + (sweeping ? 500 : 0), ctx.currentTime, 0.08);
+      }
+    },
+
+    /** Brushes scrubbing: band-passed noise whose level follows the effort. */
+    setBrush(intensity) {
+      if (!ctx || muted) return;
+      if (intensity > 0.05 && !brush) {
+        const source = ctx.createBufferSource();
+        source.buffer = noiseBuffer(2);
+        source.loop = true;
+        source.playbackRate.value = 1.7;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 2100;
+        filter.Q.value = 0.8;
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+        source.connect(filter).connect(gain).connect(master);
+        source.start();
+        brush = { source, filter, gain };
+      }
+      if (brush) {
+        // Scrub strokes: the level breathes at brushing speed.
+        const stroke = 0.65 + 0.35 * Math.sin(ctx.currentTime * 26);
+        brush.gain.gain.setTargetAtTime(intensity * 0.10 * stroke, ctx.currentTime, 0.03);
+        brush.filter.frequency.setTargetAtTime(1700 + intensity * 900, ctx.currentTime, 0.05);
       }
     },
 

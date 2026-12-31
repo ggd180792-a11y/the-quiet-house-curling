@@ -63,7 +63,8 @@ export function stageToWorld(px, py) {
 export const UI = {
   playAi: { x: 440, y: 296, w: 400, h: 56 },
   playTwo: { x: 440, y: 362, w: 400, h: 48 },
-  endsToggle: { x: 440, y: 420, w: 400, h: 38 },
+  endsToggle: { x: 440, y: 420, w: 196, h: 38 },
+  difficultyToggle: { x: 644, y: 420, w: 196, h: 38 },
   deliver: { x: 1046, y: 612, w: 188, h: 62 },
   nextEnd: { x: 515, y: 618, w: 250, h: 44 },
   rematch: { x: 515, y: 618, w: 250, h: 44 },

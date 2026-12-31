@@ -109,6 +109,10 @@ export function createInput(canvas) {
       const byKey = state.keys.has(' ') ? 0.85 : 0;
       return Math.min(1, Math.max(byMouse, byKey));
     },
+    /** Hold F while a stone runs to hurry it along. */
+    fastForward() {
+      return state.keys.has('f');
+    },
     aimKeyVector() {
       let x = 0;
       let y = 0;

@@ -4,8 +4,8 @@
 // that searches real simulated shots. ?shot=cover|aim|takeout|score stages
 // the screenshot scenes from shots.js instead of running the match.
 import { DEFAULT_ENDS, ICE, SHEET, STONES_PER_END, TEAMS, UI, VIEW, insideRect, stageToWorld } from './config.js';
-import { anyMoving, cloneStones, deliverStone, drawSpeedFor, makeStone, previewPath, stepPhysics, stoneSpeed } from './physics.js';
-import { countingNow, distanceToButton, freeGuardViolation, inHouse, nextHammer, scoreEnd, settleStones, throwerForStone } from './rules.js';
+import { anyMoving, cloneStones, deliverStone, drawSpeedFor, makeStone, previewPath, simulateShot, stepPhysics, stoneSpeed } from './physics.js';
+import { countingNow, distanceToButton, freeGuardViolation, inFreeGuardZone, inHouse, nextHammer, scoreEnd, settleStones, throwerForStone } from './rules.js';
 import { aiWantsSweep, chooseAiShot } from './ai.js';
 import { createInput, ACTION } from './input.js';
 import { createRenderer } from './render.js';
@@ -21,6 +21,7 @@ const params = new URLSearchParams(window.location.search);
 const game = {
   phase: 'menu',
   mode: 'ai',
+  difficulty: 'skip', // club | skip | champion — how steady Frost's hand is
   totalEnds: DEFAULT_ENDS,
   end: 1,
   scores: [0, 0],
@@ -34,6 +35,10 @@ const game = {
   trail: [],
   message: '',
   subMessage: '',
+  shotNote: '',
+  projection: '',
+  slideTime: 0,
+  stats: { steals: [0, 0], blanks: 0, bestEnd: [0, 0] },
   countingIds: [],
   endResult: null,
   help: false,
@@ -74,6 +79,25 @@ function aimAt(targetX, targetY, weightFactor = game.aim.weightFactor, preset = 
   game.aim.speed = speed;
   game.aim.angle = Math.atan2(target.y, target.x - SHEET.hackX) - curlOffset;
   game.aim.preview = previewPath(game.aim.angle, game.aim.speed, game.aim.curl);
+  game.projection = projectShot();
+}
+
+/** Play the aimed shot out in the real physics (no sweeping) and name the result. */
+function projectShot() {
+  if (game.phase !== 'aim') return '';
+  const resting = simulateShot(game.stones, game.thrower, game.aim.angle, game.aim.speed, game.aim.curl);
+  const thrown = resting[resting.length - 1];
+  const removed = settleStones(resting, thrown ? thrown.id : -1);
+  const counting = scoreEnd(resting);
+  const team = TEAMS[game.thrower].short;
+  if (thrown && removed.some((r) => r.stone.id === thrown.id)) {
+    const reason = removed.find((r) => r.stone.id === thrown.id).reason;
+    return `Projected: ${reason}`;
+  }
+  if (thrown && inFreeGuardZone(thrown)) return 'Projected: guard up';
+  if (counting.team === game.thrower) return `Projected: ${team} counting ${counting.points}`;
+  if (counting.team !== -1) return `Projected: ${TEAMS[counting.team].short} still counting ${counting.points}`;
+  return 'Projected: blank house';
 }
 
 function opponentBestStone(team) {
@@ -138,6 +162,8 @@ function startMatch(mode) {
   game.end = 1;
   game.scores = [0, 0];
   game.endScores = [];
+  game.shotNote = '';
+  game.stats = { steals: [0, 0], blanks: 0, bestEnd: [0, 0] };
   game.hammer = 0; // Ember, the player, holds the first hammer
   audio.unlock();
   startEnd();
@@ -154,11 +180,37 @@ function deliver() {
   game.lastShotKind = game.aim.preset;
   game.sweep = { intensity: 0, stoneId: stone.id };
   slidingFor = 0;
+  game.slideTime = 0;
   restFor = 0;
   trailTimer = 0;
   game.message = '';
   audio.unlock();
   announce(`${TEAMS[stone.team].short} stone away.`);
+}
+
+function gradeShot(delivered, removed, violation) {
+  const team = TEAMS[game.thrower].short;
+  if (violation) return 'Free guard — the guard goes back, the stone comes off';
+  if (!delivered) return '';
+  const gone = removed.find((r) => r.stone.id === delivered.id);
+  const hitSomething = (snapshotBeforeShot || []).some((before) => {
+    const now = game.stones.find((s) => s.id === before.id);
+    return !now || !now.active || Math.hypot(now.x - before.x, now.y - before.y) > 0.3;
+  });
+  if (gone) {
+    if (hitSomething && game.lastShotKind === 'takeout') return `${team} hit it, but rolled out too`;
+    return `${team} stone ${gone.reason}`;
+  }
+  const counting = countingNow(game.stones);
+  const distCm = Math.round(distanceToButton(delivered) * 100);
+  if (inHouse(delivered) && counting.countingIds.includes(delivered.id)) {
+    if (distCm <= 25) return `Button stone — ${distCm}cm from the pin`;
+    return hitSomething ? `Hit and stayed — counting, ${distCm}cm out` : `Counting — ${distCm}cm from the pin`;
+  }
+  if (inHouse(delivered)) return `In the house, ${distCm}cm out — not counting yet`;
+  if (inFreeGuardZone(delivered)) return 'Guard up — a roof over the house';
+  if (delivered.x < SHEET.hogX) return 'Light — it never really threatened';
+  return 'Wide of the house';
 }
 
 function finishShot() {
@@ -175,6 +227,7 @@ function finishShot() {
     const names = removed.map((r) => `${TEAMS[r.stone.team].short} ${r.reason}`).join(', ');
     game.message = names;
   }
+  game.shotNote = gradeShot(delivered, removed, violation);
   for (const stone of game.stones) stone.delivered = false;
   game.sweep.intensity = 0;
   refreshCounting();
@@ -206,6 +259,11 @@ function scoreTheEnd() {
   if (result.team !== -1) game.scores[result.team] += result.points;
   game.endScores[game.end - 1] = result.team === -1 ? [0, 0]
     : result.team === 0 ? [result.points, 0] : [0, result.points];
+  if (result.team === -1) game.stats.blanks += 1;
+  else {
+    if (result.team !== previousHammer) game.stats.steals[result.team] += 1;
+    game.stats.bestEnd[result.team] = Math.max(game.stats.bestEnd[result.team], result.points);
+  }
   game.hammer = nextHammer(game.hammer, result.team);
 
   const tied = game.scores[0] === game.scores[1];
@@ -228,7 +286,7 @@ function scoreTheEnd() {
   if (matchDone) {
     const winner = game.scores[0] > game.scores[1] ? 0 : 1;
     game.message = `${TEAMS[winner].short} takes the quiet house`;
-    game.subMessage = `Final · ${scoreLine} · ${game.end} ends`;
+    game.subMessage = `Final · ${scoreLine} · ${game.end} ends · steals ${game.stats.steals[0]}–${game.stats.steals[1]} · blank ends ${game.stats.blanks}`;
   } else if (game.end >= game.totalEnds && tied) {
     game.subMessage = `Tied · ${scoreLine} · one extra end, next score wins`;
   }
@@ -236,7 +294,9 @@ function scoreTheEnd() {
 
 function updateSliding(dt, input) {
   dt *= 1.18; // brisk ice: a draw runs about five seconds, not seven
+  if (input.fastForward()) dt *= 2.3; // hold F to hurry a stone home
   slidingFor += dt;
+  game.slideTime = slidingFor;
   const stone = game.stones.find((s) => s.delivered && s.active);
   let intensity = 0;
   if (stone && slidingFor > 0.45 && stoneSpeed(stone) > 0.3) {
@@ -270,11 +330,13 @@ function updateSliding(dt, input) {
 
   const fastest = Math.max(0, ...game.stones.filter((s) => s.active).map(stoneSpeed));
   audio.setRumble(fastest, intensity > 0.08);
+  audio.setBrush(intensity);
 
   if (!anyMoving(game.stones)) {
     restFor += dt;
     if (restFor > 0.35) {
       audio.setRumble(0, false);
+      audio.setBrush(0);
       finishShot();
     }
   } else {
@@ -289,6 +351,7 @@ function updateAi(dt) {
       hammer: game.hammer,
       stonesThrown: game.stonesThrown,
       deliveryNumber: game.stonesThrown[0] + game.stonesThrown[1] + 1,
+      difficulty: game.difficulty,
     });
     game.aim.angle = shot.angle;
     game.aim.speed = shot.speed;
@@ -322,6 +385,9 @@ function handleClick(click) {
     else if (insideRect(click.x, click.y, UI.playTwo)) startMatch('two');
     else if (insideRect(click.x, click.y, UI.endsToggle)) {
       game.totalEnds = game.totalEnds === 2 ? 4 : game.totalEnds === 4 ? 6 : 2;
+    } else if (insideRect(click.x, click.y, UI.difficultyToggle)) {
+      game.difficulty = game.difficulty === 'club' ? 'skip'
+        : game.difficulty === 'skip' ? 'champion' : 'club';
     }
     return;
   }
@@ -448,6 +514,8 @@ function stageShot(name) {
   game.stones = scene.resting.map(([team, x, y]) => makeStone(team, x, y));
   game.trail = [];
   game.time = 1.0;
+  game.slideTime = scene.slideTime !== undefined ? scene.slideTime : 2;
+  game.shotNote = scene.shotNote || '';
   game.frozenShot = true;
 
   if (scene.struck) {
@@ -504,6 +572,11 @@ function runGame() {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     handleActions(input.takeActions(), input);
+    // Keep the broom synced while it is not the player's aim, so a resting
+    // mouse does not yank the first aim of their turn to wherever it sits.
+    if (!(game.phase === 'aim' && !(game.mode === 'ai' && game.thrower === 1))) {
+      lastAimMouse = { x: input.state.mouseX, y: input.state.mouseY };
+    }
     if (!game.paused && !game.help) {
       game.time += dt;
       for (const point of game.trail) point.age += dt;

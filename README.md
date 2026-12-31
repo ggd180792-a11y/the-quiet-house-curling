@@ -17,7 +17,10 @@ node serve.ts        # then open http://localhost:8080
 
 - **Aim** mouse or arrow keys · **Weight** wheel or W/S · **Curl** A/D
 - **Deliver** Space, Enter, or click · **Sweep** hold mouse or Space and work it
-- **Shots** 1 Guard · 2 Draw · 3 Freeze · 4 Takeout · H help · P pause · M mute
+- **Shots** 1 Guard · 2 Draw · 3 Freeze · 4 Takeout · F hurries a running stone · H help · P pause · M mute
+- The aim panel projects the shot through the real physics before you throw,
+  and grades every stone where it rests. Frost comes in three hands —
+  Club, Skip, Champion — from the menu.
 
 Static files under `game/`, no build step, no network requests, no libraries.
 `main.ts` hands the game in for the make.fun curling competition, writing the

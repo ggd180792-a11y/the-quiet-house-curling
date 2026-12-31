@@ -31,14 +31,15 @@ export const SHOT_SCENES = {
     stonesThrown: [5, 5],
     resting: [
       [1, SHEET.teeX + 0.30, 0.42],
-      [0, SHEET.teeX - 0.75, -0.55],
-      [1, SHEET.hogX + 2.1, 0.38],
+      [0, SHEET.teeX - 0.95, 0.85],
+      [1, SHEET.hogX + 2.1, 0.62],
       [0, SHEET.teeX + 1.15, -0.95],
       [0, SHEET.hogX + 3.1, 0.95],
       [1, SHEET.teeX - 1.5, 1.25],
     ],
-    aim: { targetX: SHEET.teeX, targetY: 0, curl: -1, preset: 'draw' },
+    aim: { targetX: SHEET.teeX, targetY: -0.45, curl: -1, preset: 'draw' },
     message: 'Draw around the guard, curl to the button',
+    shotNote: 'Guard up — a roof over the house',
   },
   // Takeout: Ember's stone has just clacked Frost's counter out of the house.
   takeout: {

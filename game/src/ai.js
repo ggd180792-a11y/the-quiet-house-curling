@@ -107,6 +107,9 @@ function candidateTargets(stones, team, context) {
  * Returns { angle, speed, curl, kind } with a human amount of error in it.
  */
 export function chooseAiShot(stones, team, context) {
+  const difficulty = context.difficulty || 'skip';
+  const angleSteps = difficulty === 'champion' ? [-0.012, -0.006, 0, 0.006, 0.012] : [-0.008, 0, 0.008];
+  const speedSteps = difficulty === 'champion' ? [0.978, 0.992, 1.008, 1.022] : [0.985, 1.015];
   const stonesLeft = STONES_PER_END - context.stonesThrown[team];
   const evalContext = { hammer: context.hammer, stonesLeft };
   let best = null;
@@ -120,8 +123,8 @@ export function chooseAiShot(stones, team, context) {
       // Aim off the line by roughly the curl the stone will take, then let
       // the simulation search around that line.
       const curlOffset = curl * (target.kind === 'takeout' ? 0.016 : 0.044);
-      for (const angleStep of [-0.008, 0, 0.008]) {
-        for (const speedStep of [0.985, 1.015]) {
+      for (const angleStep of angleSteps) {
+        for (const speedStep of speedSteps) {
           const angle = baseAngle - curlOffset + angleStep;
           const speed = baseSpeed * speedStep;
           const resting = simulateShot(stones, team, angle, speed, curl);
@@ -140,8 +143,9 @@ export function chooseAiShot(stones, team, context) {
   // Frost is good, not perfect: a breath of error, less on the last stone.
   const pressure = stonesLeft <= 1 ? 0.55 : 1;
   const wobble = best.kind === 'takeout' ? 1.7 : 1; // hit-and-stay is the hard shot
-  best.angle += gauss() * 0.0021 * pressure * wobble;
-  best.speed *= 1 + gauss() * 0.009 * pressure * wobble;
+  const skill = difficulty === 'club' ? 2.3 : difficulty === 'champion' ? 0.45 : 1;
+  best.angle += gauss() * 0.0021 * pressure * wobble * skill;
+  best.speed *= 1 + gauss() * 0.009 * pressure * wobble * skill;
   return best;
 }
 

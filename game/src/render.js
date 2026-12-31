@@ -91,10 +91,10 @@ export function createRenderer(canvas) {
     }
 
     // Wooden boards around the ice.
-    const bx = VIEW.x - 18;
-    const by = VIEW.y - 18;
-    const bw = VIEW.width + 36;
-    const bh = VIEW.height + 36;
+    const bx = VIEW.x - 24;
+    const by = VIEW.y - 24;
+    const bw = VIEW.width + 48;
+    const bh = VIEW.height + 48;
     const wood = ctx.createLinearGradient(0, by, 0, by + bh);
     wood.addColorStop(0, '#5a3d26');
     wood.addColorStop(0.5, '#6e4b2e');
@@ -114,6 +114,56 @@ export function createRenderer(canvas) {
       ctx.beginPath(); ctx.moveTo(x, by); ctx.lineTo(x, by + bh); ctx.stroke();
     }
     ctx.restore();
+
+    // Rink banners painted on the boards, and string lights sagging between
+    // the lamps — this sheet belongs to a club, not a void.
+    text('E M B E R   &   F R O S T   C U R L I N G   C L U B', 640, by + 12, 12.5,
+      'rgba(255,220,170,0.75)', 'center', 800, 'Georgia, serif');
+    text('S H E E T   1   ·   E S T .   D U S K', 640, by + bh - 12, 11.5,
+      'rgba(255,220,170,0.55)', 'center', 800, 'Georgia, serif');
+    const bulbColors = ['#ffd9a0', '#ff9d8a', '#a9d4ff', '#ffe9b8'];
+    for (const railY of [by + 3, by + bh - 3]) {
+      for (let span = 0; span < 8; span++) {
+        const x0 = bx + 30 + span * ((bw - 60) / 8);
+        const x1 = bx + 30 + (span + 1) * ((bw - 60) / 8);
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x0, railY);
+        ctx.quadraticCurveTo((x0 + x1) / 2, railY + (railY < 300 ? 9 : -9), x1, railY);
+        ctx.stroke();
+        for (let i = 1; i <= 4; i++) {
+          const t = i / 5;
+          const px = x0 + (x1 - x0) * t;
+          const sag = Math.sin(t * Math.PI) * 7 * (railY < 300 ? 1 : -1);
+          const flicker = 0.82 + 0.18 * Math.sin(game.time * 2.3 + span * 3.1 + i * 1.7);
+          ctx.fillStyle = bulbColors[(span + i) % bulbColors.length];
+          ctx.globalAlpha = flicker;
+          ctx.beginPath(); ctx.arc(px, railY + sag, 2.6, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 0.18 * flicker;
+          ctx.beginPath(); ctx.arc(px, railY + sag, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    // Snow drifting through the lamplight, outside the ice.
+    const rand = mulberry(777);
+    ctx.fillStyle = 'rgba(240,248,255,0.75)';
+    for (let i = 0; i < 110; i++) {
+      const seedX = rand() * STAGE.width;
+      const seedY = rand() * STAGE.height;
+      const fall = 14 + rand() * 22;
+      const alpha = 0.25 + rand() * 0.5;
+      const size = 1 + rand() * 1.6;
+      const sway = Math.sin(game.time * 0.9 + i * 1.3) * 9;
+      const px = seedX + sway;
+      const py = (seedY + game.time * fall) % STAGE.height;
+      if (px > VIEW.x - 6 && px < VIEW.x + VIEW.width + 6 && py > VIEW.y - 6 && py < VIEW.y + VIEW.height + 6) continue;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath(); ctx.arc(px, py, size, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawIce() {
@@ -309,6 +359,78 @@ export function createRenderer(canvas) {
     }
   }
 
+  // One curler seen from above: jacket shoulders across the run, head and cap
+  // ahead of them, legs trailing mid-stride, arms reaching to a point.
+  function drawPerson(body, dirX, dirY, team, game, reach, stridePhase) {
+    const perpX = -dirY;
+    const perpY = dirX;
+    const angle = Math.atan2(dirY, dirX);
+    const stride = Math.sin(game.time * 11 + stridePhase) * 7;
+
+    ctx.strokeStyle = '#26313d';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    for (const leg of [-1, 1]) {
+      const footX = body.x - dirX * 18 + perpX * leg * 6.5 + dirX * stride * leg;
+      const footY = body.y - dirY * 18 + perpY * leg * 6.5 + dirY * stride * leg;
+      ctx.beginPath();
+      ctx.moveTo(body.x - dirX * 4 + perpX * leg * 5, body.y - dirY * 4 + perpY * leg * 5);
+      ctx.lineTo(footX, footY);
+      ctx.stroke();
+      ctx.fillStyle = '#141c24';
+      ctx.beginPath();
+      ctx.ellipse(footX + dirX * 3, footY + dirY * 3, 5.5, 3, angle, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (reach) {
+      ctx.strokeStyle = team.dark;
+      ctx.lineWidth = 4.2;
+      for (const arm of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(body.x + perpX * arm * 9, body.y + perpY * arm * 9);
+        ctx.lineTo(reach.x + perpX * arm * 3, reach.y + perpY * arm * 3);
+        ctx.stroke();
+      }
+    }
+
+    ctx.fillStyle = 'rgba(30,60,90,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(body.x + 2, body.y + 5, 14, 12, angle, 0, Math.PI * 2);
+    ctx.fill();
+    // Jacket: a rounded block, wider across the shoulders than along the run.
+    ctx.save();
+    ctx.translate(body.x, body.y);
+    ctx.rotate(angle);
+    const jacket = ctx.createLinearGradient(-11, 0, 11, 0);
+    jacket.addColorStop(0, team.dark);
+    jacket.addColorStop(0.55, team.color);
+    jacket.addColorStop(1, team.color);
+    ctx.fillStyle = jacket;
+    roundRect(-11, -13, 22, 26, 9);
+    ctx.fill();
+    ctx.strokeStyle = team.dark;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    roundRect(-11, -2.2, 22, 4.4, 2.2); // the stripe across the back
+    ctx.fill();
+    ctx.restore();
+
+    // Head and cap, ahead of the shoulders.
+    const headX = body.x + dirX * 9;
+    const headY = body.y + dirY * 9;
+    ctx.fillStyle = '#e8b48f';
+    ctx.beginPath(); ctx.arc(headX, headY, 6.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = team.dark;
+    ctx.beginPath();
+    ctx.arc(headX, headY, 6.4, angle + Math.PI * 0.55, angle + Math.PI * 1.45);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(headX + dirX * 6, headY + dirY * 6, 4.6, 3.4, angle, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   function drawSweepers(game) {
     const stone = game.stones.find((s) => s.delivered && s.active);
     if (!stone || game.phase !== 'sliding') return;
@@ -323,34 +445,25 @@ export function createRenderer(canvas) {
 
     for (const side of [-1, 1]) {
       const scrub = sweeping ? Math.sin(game.time * 26 + side * 2.1) * 0.13 : 0;
-      // Brush head just ahead of the stone, scrubbing across its path.
-      const brushX = stone.x + dirX * 0.42 + perpX * (side * 0.30 + scrub);
-      const brushY = stone.y + dirY * 0.42 + perpY * (side * 0.30 + scrub);
-      // The sweeper's body runs alongside, a step behind the brush.
-      const bodyX = stone.x + dirX * 0.05 + perpX * side * 0.78;
-      const bodyY = stone.y + dirY * 0.05 + perpY * side * 0.78;
+      const brushX = stone.x + dirX * 0.44 + perpX * (side * 0.30 + scrub);
+      const brushY = stone.y + dirY * 0.44 + perpY * (side * 0.30 + scrub);
+      const bodyX = stone.x + dirX * 0.02 + perpX * side * 0.82;
+      const bodyY = stone.y + dirY * 0.02 + perpY * side * 0.82;
       const brush = worldToStage(brushX, brushY);
       const body = worldToStage(bodyX, bodyY);
 
-      // Trailing legs, mid-stride beside the running stone.
-      const stride = Math.sin(game.time * 11 + side * 2.4) * 7;
-      ctx.strokeStyle = '#26313d';
-      ctx.lineWidth = 5;
+      // Brush handle from the sweeper's hands down to the head.
+      ctx.strokeStyle = '#8a6a42';
+      ctx.lineWidth = 3;
       ctx.lineCap = 'round';
-      for (const leg of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(body.x, body.y);
-        ctx.lineTo(body.x - dirX * 17 + perpX * leg * 6 + dirX * stride * leg,
-          body.y - dirY * 17 + perpY * leg * 6 + dirY * stride * leg);
-        ctx.stroke();
-      }
+      ctx.beginPath();
+      ctx.moveTo(body.x + dirX * 12, body.y + dirY * 12);
+      ctx.lineTo(brush.x, brush.y);
+      ctx.stroke();
 
-      // Arms to the brush handle.
-      ctx.strokeStyle = team.dark;
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(body.x, body.y); ctx.lineTo(brush.x, brush.y); ctx.stroke();
+      drawPerson(body, dirX, dirY, team, game, brush, side * 2.4);
 
-      // Brush: head block with bristles, pressed down only while sweeping.
+      // Brush head with bristles, pressed down only while sweeping.
       ctx.save();
       ctx.translate(brush.x, brush.y);
       ctx.rotate(Math.atan2(dirY, dirX));
@@ -372,22 +485,29 @@ export function createRenderer(canvas) {
           ctx.fill();
         }
       }
-
-      // Shoulders elongated along the run, head and cap, seen from above.
-      ctx.fillStyle = 'rgba(30,60,90,0.28)';
-      ctx.beginPath(); ctx.ellipse(body.x + 2, body.y + 4, 15, 11, Math.atan2(dirY, dirX), 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = team.color;
-      ctx.beginPath(); ctx.ellipse(body.x, body.y, 13.5, 11.5, Math.atan2(dirY, dirX), 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = team.dark;
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.fillStyle = team.dark;
-      ctx.beginPath(); ctx.ellipse(body.x - dirX * 3, body.y - dirY * 3, 8.5, 7, Math.atan2(dirY, dirX), 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#e8b48f';
-      ctx.beginPath(); ctx.arc(body.x + dirX * 5, body.y + dirY * 5, 6.2, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = team.dark;
-      ctx.beginPath(); ctx.arc(body.x + dirX * 5, body.y + dirY * 5, 6.2, Math.PI * 0.85, Math.PI * 1.95); ctx.fill();
     }
+  }
+
+  // The thrower slides out of the hack with the stone, lets go, and watches.
+  function drawThrower(game) {
+    if (game.phase !== 'sliding' || game.slideTime > 1.15) return;
+    const stone = game.stones.find((s) => s.delivered && s.active);
+    if (!stone) return;
+    const t = Math.min(1, game.slideTime / 0.85);
+    const ease = 1 - (1 - t) * (1 - t);
+    const startX = SHEET.hackX - 0.55;
+    const followX = Math.min(stone.x - 0.62, SHEET.hackX + 3.4);
+    const bodyWorld = { x: startX + (followX - startX) * ease, y: stone.y * 0.35 * ease };
+    const body = worldToStage(bodyWorld.x, bodyWorld.y);
+    const dirX = 1;
+    const dirY = stone.vy * 0.12;
+    const len = Math.hypot(dirX, dirY);
+    const fade = game.slideTime > 0.9 ? Math.max(0, 1 - (game.slideTime - 0.9) / 0.25) : 1;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    const reach = game.slideTime < 0.45 ? worldToStage(stone.x, stone.y) : null;
+    drawPerson(body, dirX / len, dirY / len, TEAMS[stone.team], game, reach, 0.7);
+    ctx.restore();
   }
 
   function drawAim(game) {
@@ -445,6 +565,26 @@ export function createRenderer(canvas) {
       id: -99, team: game.thrower, x: SHEET.hackX, y: 0,
       angle: game.aim.angle, active: true, delivered: false,
     }, game);
+  }
+
+  // At the count, each counting stone carries its distance from the pin.
+  function drawCountingLabels(game) {
+    if (game.phase !== 'endScore' && game.phase !== 'matchOver') return;
+    for (const stone of game.stones) {
+      if (!stone.active || !game.countingIds.includes(stone.id)) continue;
+      const p = worldToStage(stone.x, stone.y);
+      const cm = Math.round(Math.hypot(stone.x - SHEET.teeX, stone.y) * 100);
+      const label = `${cm}cm`;
+      ctx.font = '800 12px system-ui, sans-serif';
+      const w = ctx.measureText(label).width + 12;
+      roundRect(p.x - w / 2, p.y - 34, w, 19, 9);
+      ctx.fillStyle = 'rgba(10,28,44,0.88)';
+      ctx.fill();
+      ctx.strokeStyle = GOLD;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      text(label, p.x, p.y - 24, 12, GOLD, 'center', 800);
+    }
   }
 
   function drawHammerIcon(x, y, color) {
@@ -565,6 +705,8 @@ export function createRenderer(canvas) {
       // Curl direction, drawn as the bend it will make.
       const curlX = 626;
       text(game.aim.curl > 0 ? 'CURL ↷ bends down-sheet' : 'CURL ↶ bends up-sheet', curlX, 570, 15.5, GOLD, 'left', 800);
+      if (game.projection) text(game.projection, 1198, 570, 14.5, '#cfe3f2', 'right', 700);
+      if (game.shotNote) text(game.shotNote, 1198, 596, 13.5, DIM, 'right', 600);
 
       if (!(game.mode === 'ai' && game.thrower === 1)) {
         button(UI.deliver, 'DELIVER  ␣', { primary: true, size: 19 });
@@ -575,7 +717,7 @@ export function createRenderer(canvas) {
       text(`${team.short} stone running…`, 82, 570, 20, INK, 'left', 800);
       const canSweep = !(game.mode === 'ai' && stone && stone.team === 1);
       text(canSweep
-        ? 'HOLD mouse or SPACE and work it up and down to sweep — warmer ice, straighter and farther'
+        ? 'HOLD mouse or SPACE and work it up and down to sweep — warmer ice, straighter and farther · F hurries it'
         : 'Frost sweepers are on it…', 82, 598, 15.5, DIM, 'left', 500);
       // Sweep effort meter.
       text('SWEEP', 82, 634, 13, DIM, 'left', 800);
@@ -618,7 +760,9 @@ export function createRenderer(canvas) {
     text('eight stones, one button, and the last word', 640, 248, 19, '#cfe3f2', 'center', 500, 'Georgia, serif');
     button(UI.playAi, 'PLAY  ·  EMBER vs FROST (AI)', { primary: true, size: 19 });
     button(UI.playTwo, 'TWO PLAYERS, ONE SHEET', { size: 16.5 });
-    button(UI.endsToggle, `MATCH LENGTH · ${game.totalEnds} ENDS  (click to change)`, { size: 15 });
+    button(UI.endsToggle, `${game.totalEnds} ENDS`, { size: 15 });
+    const difficultyLabel = { club: 'FROST · CLUB', skip: 'FROST · SKIP', champion: 'FROST · CHAMPION' }[game.difficulty];
+    button(UI.difficultyToggle, difficultyLabel, { size: 15 });
   }
 
   function drawHelp(game) {
@@ -647,7 +791,8 @@ export function createRenderer(canvas) {
       '(free-guard zone). A stone short of the red hog line, out the side,',
       'or through the back of the house leaves play.',
       '',
-      'P pause · M mute · R restart · H close this help',
+      'F hurry a running stone · P pause · M mute · R restart · H close',
+      'Frost comes in three hands: Club, Skip and Champion (menu).',
     ];
     lines.forEach((line, i) => {
       text(line, 640, 176 + i * 27, 16, i < 3 ? '#cfe3f2' : DIM, 'center', 500);
@@ -664,7 +809,9 @@ export function createRenderer(canvas) {
     drawAim(game);
     const stones = game.stones.filter((s) => s.active).sort((a, b) => a.y - b.y);
     for (const stone of stones) drawStone(stone, game);
+    drawThrower(game);
     drawSweepers(game);
+    drawCountingLabels(game);
     drawScoreboard(game);
     drawBottomPanel(game);
     drawMenu(game);
