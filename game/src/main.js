@@ -1,0 +1,534 @@
+// The Quiet House — match flow. Menu, aiming with a curl preview, delivery,
+// sweeping on warmed ice, free-guard and hog-line rulings, end scoring with
+// the hammer passing to the team that did not score, and Frost, an AI skip
+// that searches real simulated shots. ?shot=cover|aim|takeout|score stages
+// the screenshot scenes from shots.js instead of running the match.
+import { DEFAULT_ENDS, ICE, SHEET, STONES_PER_END, TEAMS, UI, VIEW, insideRect, stageToWorld } from './config.js';
+import { anyMoving, cloneStones, deliverStone, drawSpeedFor, makeStone, previewPath, stepPhysics, stoneSpeed } from './physics.js';
+import { countingNow, distanceToButton, freeGuardViolation, inHouse, nextHammer, scoreEnd, settleStones, throwerForStone } from './rules.js';
+import { aiWantsSweep, chooseAiShot } from './ai.js';
+import { createInput, ACTION } from './input.js';
+import { createRenderer } from './render.js';
+import { createAudio } from './audio.js';
+import { SHOT_SCENES } from './shots.js';
+
+const canvas = document.getElementById('game');
+const status = document.getElementById('status');
+const renderer = createRenderer(canvas);
+const audio = createAudio();
+const params = new URLSearchParams(window.location.search);
+
+const game = {
+  phase: 'menu',
+  mode: 'ai',
+  totalEnds: DEFAULT_ENDS,
+  end: 1,
+  scores: [0, 0],
+  endScores: [],
+  hammer: 0,
+  thrower: 1,
+  stonesThrown: [0, 0],
+  stones: [],
+  aim: { angle: 0, speed: 6, curl: 1, preset: 'draw', weightFactor: 1, target: { x: SHEET.teeX, y: 0 }, preview: null },
+  sweep: { intensity: 0, stoneId: null },
+  trail: [],
+  message: '',
+  subMessage: '',
+  countingIds: [],
+  endResult: null,
+  help: false,
+  paused: false,
+  time: 0,
+  frozenShot: false,
+};
+
+let snapshotBeforeShot = null;
+let deliveryNumber = 0;
+let slidingFor = 0;
+let restFor = 0;
+let aiStage = 0;
+let aiTimer = 0;
+let trailTimer = 0;
+let lastAimMouse = { x: -999, y: -999 };
+
+function announce(message) {
+  status.textContent = message;
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+/** Point the aim at a target: angle compensated for curl, weight from distance. */
+function aimAt(targetX, targetY, weightFactor = game.aim.weightFactor, preset = game.aim.preset) {
+  const target = {
+    x: clamp(targetX, SHEET.hogX - 4, SHEET.right - 0.4),
+    y: clamp(targetY, -SHEET.halfWidth + 0.3, SHEET.halfWidth - 0.3),
+  };
+  const distance = Math.hypot(target.x - SHEET.hackX, target.y);
+  const speed = clamp(drawSpeedFor(distance) * weightFactor, ICE.minSpeed, ICE.maxSpeed);
+  const curlOffset = game.aim.curl * 0.046 * (drawSpeedFor(distance) / speed);
+  game.aim.target = target;
+  game.aim.weightFactor = weightFactor;
+  game.aim.preset = preset;
+  game.aim.speed = speed;
+  game.aim.angle = Math.atan2(target.y, target.x - SHEET.hackX) - curlOffset;
+  game.aim.preview = previewPath(game.aim.angle, game.aim.speed, game.aim.curl);
+}
+
+function opponentBestStone(team) {
+  return game.stones
+    .filter((s) => s.active && s.team !== team && inHouse(s))
+    .sort((a, b) => distanceToButton(a) - distanceToButton(b))[0] || null;
+}
+
+function applyPreset(preset) {
+  const team = game.thrower;
+  const target = opponentBestStone(team);
+  if (preset === 'guard') {
+    const shelterY = target ? 0 : (countingNow(game.stones).team === team ? 0.1 : 0.25);
+    aimAt(SHEET.hogX + 1.9, shelterY, 1, 'guard');
+    game.message = 'Guard: a roof in front of the house';
+  } else if (preset === 'freeze') {
+    if (target) {
+      aimAt(target.x - 0.5, target.y, 1.01, 'freeze');
+      game.message = 'Freeze: come to rest against their stone';
+    } else {
+      aimAt(SHEET.teeX - 0.5, 0, 1, 'freeze');
+      game.message = 'Freeze: nothing to freeze to — draw short of the button';
+    }
+  } else if (preset === 'takeout') {
+    if (target) {
+      aimAt(target.x, target.y, 1.38, 'takeout');
+      game.message = 'Takeout: hit it and stay in the house';
+    } else {
+      aimAt(SHEET.teeX, 0, 1.38, 'takeout');
+      game.message = 'Takeout weight, but nothing counting to hit';
+    }
+  } else {
+    aimAt(SHEET.teeX, target && Math.abs(target.y) < 0.5 ? (target.y > 0 ? -0.55 : 0.55) : 0, 1, 'draw');
+    game.message = 'Draw: curl in and settle near the button';
+  }
+}
+
+function refreshCounting() {
+  game.countingIds = countingNow(game.stones).countingIds;
+}
+
+function startEnd() {
+  game.stones = [];
+  game.stonesThrown = [0, 0];
+  game.trail = [];
+  game.countingIds = [];
+  game.endResult = null;
+  game.thrower = throwerForStone(game.hammer, game.stonesThrown);
+  game.phase = 'aim';
+  game.message = game.end > game.totalEnds
+    ? 'Extra end — next score wins the match'
+    : `${TEAMS[1 - game.hammer].short} throws first, ${TEAMS[game.hammer].short} holds the hammer`;
+  game.aim.curl = 1;
+  applyPreset('draw');
+  aiStage = 0;
+  aiTimer = 0;
+  announce(`End ${game.end}. ${TEAMS[game.thrower].short} to throw.`);
+}
+
+function startMatch(mode) {
+  game.mode = mode;
+  game.end = 1;
+  game.scores = [0, 0];
+  game.endScores = [];
+  game.hammer = 0; // Ember, the player, holds the first hammer
+  audio.unlock();
+  startEnd();
+}
+
+function deliver() {
+  if (game.phase !== 'aim') return;
+  snapshotBeforeShot = cloneStones(game.stones);
+  deliveryNumber = game.stonesThrown[0] + game.stonesThrown[1] + 1;
+  const stone = deliverStone(game.thrower, game.aim.angle, game.aim.speed, game.aim.curl);
+  game.stones.push(stone);
+  game.stonesThrown[game.thrower] += 1;
+  game.phase = 'sliding';
+  game.lastShotKind = game.aim.preset;
+  game.sweep = { intensity: 0, stoneId: stone.id };
+  slidingFor = 0;
+  restFor = 0;
+  trailTimer = 0;
+  game.message = '';
+  audio.unlock();
+  announce(`${TEAMS[stone.team].short} stone away.`);
+}
+
+function finishShot() {
+  const delivered = game.stones.find((s) => s.delivered);
+  const removed = settleStones(game.stones, delivered ? delivered.id : -1);
+
+  // Free-guard ruling: replace everything, remove only the delivered stone.
+  const violation = freeGuardViolation(snapshotBeforeShot || [], game.stones, game.thrower, deliveryNumber);
+  if (violation) {
+    game.stones = snapshotBeforeShot;
+    game.message = 'Free guard — their guard is replaced, your stone comes off';
+    announce(game.message);
+  } else if (removed.length > 0) {
+    const names = removed.map((r) => `${TEAMS[r.stone.team].short} ${r.reason}`).join(', ');
+    game.message = names;
+  }
+  for (const stone of game.stones) stone.delivered = false;
+  game.sweep.intensity = 0;
+  refreshCounting();
+
+  const endDone = game.stonesThrown[0] >= STONES_PER_END && game.stonesThrown[1] >= STONES_PER_END;
+  if (endDone) {
+    scoreTheEnd();
+    return;
+  }
+  game.thrower = throwerForStone(game.hammer, game.stonesThrown);
+  game.phase = 'aim';
+  aiStage = 0;
+  aiTimer = 0;
+  const counting = countingNow(game.stones);
+  if (!violation && counting.team !== -1) {
+    game.message = `${TEAMS[counting.team].short} counting ${counting.points}`;
+  }
+  applyPreset('draw'); // the takeout is there on 4, but building the end is the default
+  if (counting.team !== -1) {
+    game.message = `${TEAMS[counting.team].short} counting ${counting.points} · ${game.message}`;
+  }
+}
+
+function scoreTheEnd() {
+  const result = scoreEnd(game.stones);
+  game.endResult = result;
+  game.countingIds = result.countingIds;
+  const previousHammer = game.hammer;
+  if (result.team !== -1) game.scores[result.team] += result.points;
+  game.endScores[game.end - 1] = result.team === -1 ? [0, 0]
+    : result.team === 0 ? [result.points, 0] : [0, result.points];
+  game.hammer = nextHammer(game.hammer, result.team);
+
+  const tied = game.scores[0] === game.scores[1];
+  const matchDone = game.end >= game.totalEnds && !tied;
+  const scoreLine = `Ember ${game.scores[0]} — ${game.scores[1]} Frost`;
+
+  if (result.team === -1) {
+    game.message = 'Blank end — no score';
+    game.subMessage = `${TEAMS[previousHammer].short} keeps the hammer · ${scoreLine}`;
+  } else {
+    const verb = result.team === previousHammer ? 'scores' : 'steals';
+    game.message = `${TEAMS[result.team].short} ${verb} ${result.points}`;
+    game.subMessage = matchDone
+      ? scoreLine
+      : `${TEAMS[game.hammer].short} takes the hammer · ${scoreLine}`;
+  }
+  audio.chime(result.points);
+  announce(`${game.message}. ${scoreLine}.`);
+  game.phase = matchDone ? 'matchOver' : 'endScore';
+  if (matchDone) {
+    const winner = game.scores[0] > game.scores[1] ? 0 : 1;
+    game.message = `${TEAMS[winner].short} takes the quiet house`;
+    game.subMessage = `Final · ${scoreLine} · ${game.end} ends`;
+  } else if (game.end >= game.totalEnds && tied) {
+    game.subMessage = `Tied · ${scoreLine} · one extra end, next score wins`;
+  }
+}
+
+function updateSliding(dt, input) {
+  dt *= 1.18; // brisk ice: a draw runs about five seconds, not seven
+  slidingFor += dt;
+  const stone = game.stones.find((s) => s.delivered && s.active);
+  let intensity = 0;
+  if (stone && slidingFor > 0.45 && stoneSpeed(stone) > 0.3) {
+    if (game.mode === 'ai' && stone.team === 1) {
+      intensity = game.lastShotKind !== 'guard' && aiWantsSweep(stone, game.stones, 1) ? 0.9 : 0;
+    } else {
+      intensity = input.sweepIntensity();
+    }
+  }
+  game.sweep.intensity = intensity;
+  game.sweep.stoneId = stone ? stone.id : null;
+
+  const steps = Math.max(1, Math.round(dt / (1 / 240)));
+  const subDt = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    stepPhysics(game.stones, subDt,
+      intensity > 0 && stone ? { stoneId: stone.id, intensity } : null,
+      (a, b, impact) => {
+        audio.clack(impact);
+        if (impact > 2.2) game.message = 'Clack — that one moved';
+      });
+  }
+
+  if (stone && intensity > 0.08 && stoneSpeed(stone) > 0.4) {
+    trailTimer -= dt;
+    if (trailTimer <= 0) {
+      game.trail.push({ x: stone.x, y: stone.y, age: 0 });
+      trailTimer = 0.035;
+    }
+  }
+
+  const fastest = Math.max(0, ...game.stones.filter((s) => s.active).map(stoneSpeed));
+  audio.setRumble(fastest, intensity > 0.08);
+
+  if (!anyMoving(game.stones)) {
+    restFor += dt;
+    if (restFor > 0.35) {
+      audio.setRumble(0, false);
+      finishShot();
+    }
+  } else {
+    restFor = 0;
+  }
+}
+
+function updateAi(dt) {
+  aiTimer += dt;
+  if (aiStage === 0 && aiTimer > 0.55) {
+    const shot = chooseAiShot(game.stones, 1, {
+      hammer: game.hammer,
+      stonesThrown: game.stonesThrown,
+      deliveryNumber: game.stonesThrown[0] + game.stonesThrown[1] + 1,
+    });
+    game.aim.angle = shot.angle;
+    game.aim.speed = shot.speed;
+    game.aim.curl = shot.curl;
+    game.aim.preset = shot.kind;
+    game.aim.target = { x: SHEET.teeX, y: 0 };
+    game.aim.preview = previewPath(shot.angle, shot.speed, shot.curl);
+    game.aim.target = { ...game.aim.preview.rest };
+    game.message = {
+      guard: 'Frost calls the guard',
+      draw: 'Frost calls the draw',
+      freeze: 'Frost calls the freeze',
+      takeout: 'Frost calls the takeout',
+    }[shot.kind] || 'Frost has a plan';
+    aiStage = 1;
+    aiTimer = 0;
+  } else if (aiStage === 1 && aiTimer > 0.75) {
+    deliver();
+  }
+}
+
+function isHumanTurn() {
+  return game.phase === 'aim' && !(game.mode === 'ai' && game.thrower === 1);
+}
+
+function handleClick(click) {
+  audio.unlock();
+  if (game.help) { game.help = false; return; }
+  if (game.phase === 'menu') {
+    if (insideRect(click.x, click.y, UI.playAi)) startMatch('ai');
+    else if (insideRect(click.x, click.y, UI.playTwo)) startMatch('two');
+    else if (insideRect(click.x, click.y, UI.endsToggle)) {
+      game.totalEnds = game.totalEnds === 2 ? 4 : game.totalEnds === 4 ? 6 : 2;
+    }
+    return;
+  }
+  if (game.phase === 'endScore' && insideRect(click.x, click.y, UI.nextEnd)) {
+    game.end += 1;
+    startEnd();
+    return;
+  }
+  if (game.phase === 'matchOver' && insideRect(click.x, click.y, UI.rematch)) {
+    game.phase = 'menu';
+    stageMenuStones();
+    return;
+  }
+  if (isHumanTurn()) {
+    for (const preset of UI.presets) {
+      if (insideRect(click.x, click.y, preset)) {
+        applyPreset(preset.id);
+        return;
+      }
+    }
+    if (insideRect(click.x, click.y, UI.deliver)) {
+      deliver();
+      return;
+    }
+    // A click on the sheet itself delivers the stone the mouse is aiming.
+    if (click.x >= VIEW.x && click.x <= VIEW.x + VIEW.width
+      && click.y >= VIEW.y && click.y <= VIEW.y + VIEW.height) {
+      deliver();
+    }
+  }
+}
+
+function handleActions(actions, input) {
+  for (const action of actions) {
+    if (action === ACTION.help) game.help = !game.help;
+    else if (action === ACTION.mute) {
+      const muted = audio.toggleMute();
+      game.message = muted ? 'Sound off' : 'Sound on';
+    } else if (action === ACTION.pause && game.phase !== 'menu') {
+      game.paused = !game.paused;
+    } else if (action === ACTION.restart && game.phase !== 'menu') {
+      game.phase = 'menu';
+      game.paused = false;
+      stageMenuStones();
+    } else if (action === ACTION.confirm) {
+      if (game.paused) game.paused = false;
+      else if (game.phase === 'menu') startMatch('ai');
+      else if (game.phase === 'endScore') { game.end += 1; startEnd(); }
+      else if (game.phase === 'matchOver') { game.phase = 'menu'; stageMenuStones(); }
+    } else if (isHumanTurn() && !game.paused) {
+      if (action === ACTION.deliver) deliver();
+      else if (action === ACTION.curlLeft || action === ACTION.curlRight) {
+        game.aim.curl = action === ACTION.curlLeft ? -1 : 1;
+        aimAt(game.aim.target.x, game.aim.target.y, game.aim.weightFactor, game.aim.preset);
+      } else if (action === ACTION.weightUp || action === ACTION.weightDown) {
+        const factor = clamp(game.aim.weightFactor * (action === ACTION.weightUp ? 1.025 : 0.976), 0.72, 1.65);
+        aimAt(game.aim.target.x, game.aim.target.y, factor, game.aim.preset);
+      } else if (action.startsWith(`${ACTION.preset}:`)) {
+        applyPreset(['guard', 'draw', 'freeze', 'takeout'][Number(action.split(':')[1]) - 1]);
+      }
+    }
+  }
+  for (const click of input.takeClicks()) handleClick(click);
+}
+
+function updateAim(dt, input) {
+  if (game.mode === 'ai' && game.thrower === 1) {
+    updateAi(dt);
+    return;
+  }
+  const keys = input.aimKeyVector();
+  if (keys.x !== 0 || keys.y !== 0) {
+    aimAt(game.aim.target.x + keys.x * dt * 3.2, game.aim.target.y + keys.y * dt * 3.2,
+      game.aim.weightFactor, game.aim.preset);
+    return;
+  }
+  // The mouse is the skip's broom, but only while it is over the sheet —
+  // moving to a button must not drag the aim with it.
+  const { mouseX, mouseY } = input.state;
+  // Only a moved mouse re-aims: a preset chosen by keyboard or button must
+  // stick until the player actually moves the broom again.
+  const mouseMoved = Math.hypot(mouseX - lastAimMouse.x, mouseY - lastAimMouse.y) > 2;
+  lastAimMouse = { x: mouseX, y: mouseY };
+  if (mouseMoved && mouseX >= VIEW.x && mouseX <= VIEW.x + VIEW.width
+    && mouseY >= VIEW.y && mouseY <= VIEW.y + VIEW.height) {
+    const world = stageToWorld(mouseX, mouseY);
+    if (Math.hypot(world.x - game.aim.target.x, world.y - game.aim.target.y) > 0.02) {
+      aimAt(world.x, world.y, game.aim.weightFactor, game.aim.preset);
+    }
+  }
+}
+
+function stageMenuStones() {
+  game.stones = [
+    [1, SHEET.teeX + 0.2, -0.35], [0, SHEET.teeX - 0.6, 0.6],
+    [0, SHEET.hogX + 2.0, 0.3], [1, SHEET.hogX + 2.8, -0.8],
+    [1, SHEET.teeX + 1.1, 0.9], [0, SHEET.teeX + 1.0, -1.1],
+  ].map(([team, x, y]) => makeStone(team, x, y));
+  game.trail = [];
+  game.countingIds = [];
+  game.scores = [0, 0];
+  game.end = 1;
+  game.hammer = 0;
+  game.thrower = 1;
+  game.stonesThrown = [0, 0];
+  game.message = '';
+}
+
+/** Stage a screenshot scene and freeze it mid-story. */
+function stageShot(name) {
+  const scene = SHOT_SCENES[name] || SHOT_SCENES.cover;
+  game.phase = scene.phase;
+  game.mode = 'ai';
+  game.end = scene.end;
+  game.totalEnds = scene.totalEnds;
+  game.scores = [...scene.scores];
+  game.endScores = scene.endScores ? scene.endScores.map((e) => [...e]) : [];
+  game.hammer = scene.hammer;
+  game.stonesThrown = [...scene.stonesThrown];
+  game.thrower = scene.thrower !== undefined ? scene.thrower : throwerForStone(game.hammer, game.stonesThrown);
+  game.message = scene.message || '';
+  game.subMessage = scene.subMessage || '';
+  game.endResult = scene.endResult || null;
+  game.stones = scene.resting.map(([team, x, y]) => makeStone(team, x, y));
+  game.trail = [];
+  game.time = 1.0;
+  game.frozenShot = true;
+
+  if (scene.struck) {
+    game.stones.push(makeStone(scene.struck.team, scene.struck.x, scene.struck.y));
+  }
+  if (scene.thrown) {
+    const t = scene.thrown;
+    const stone = makeStone(t.team, t.x, t.y);
+    stone.vx = t.vx;
+    stone.vy = t.vy;
+    stone.spin = t.spin;
+    stone.angle = Math.atan2(t.vy, t.vx);
+    stone.delivered = true;
+    game.stones.push(stone);
+    game.sweep = { intensity: t.sweep ? 0.95 : 0, stoneId: stone.id };
+    // Let the real physics run so the brush trail and positions are honest.
+    const dt = 1 / 120;
+    let trailClock = 0;
+    for (let elapsed = 0; elapsed < t.runFor; elapsed += dt) {
+      stepPhysics(game.stones, dt, t.sweep ? { stoneId: stone.id, intensity: 0.95 } : null);
+      trailClock -= dt;
+      if (t.sweep && trailClock <= 0) {
+        game.trail.push({ x: stone.x, y: stone.y, age: 0 });
+        trailClock = 0.035;
+      }
+      for (const point of game.trail) point.age += dt;
+    }
+  }
+  if (scene.aim) {
+    game.thrower = 0;
+    game.aim.curl = scene.aim.curl;
+    aimAt(scene.aim.targetX, scene.aim.targetY, 1, scene.aim.preset);
+  }
+  if (scene.phase === 'endScore' && scene.endResult) {
+    game.countingIds = game.stones
+      .filter((s) => s.team === scene.endResult.team && inHouse(s))
+      .sort((a, b) => distanceToButton(a) - distanceToButton(b))
+      .slice(0, scene.endResult.points)
+      .map((s) => s.id);
+  } else {
+    refreshCounting();
+  }
+}
+
+function runGame() {
+  const input = createInput(canvas);
+  stageMenuStones();
+  aimAt(SHEET.teeX, 0, 1, 'draw');
+  announce('The Quiet House. Click Play, or press Space.');
+  let last = performance.now();
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    handleActions(input.takeActions(), input);
+    if (!game.paused && !game.help) {
+      game.time += dt;
+      for (const point of game.trail) point.age += dt;
+      game.trail = game.trail.filter((point) => point.age < 3.2);
+      if (game.phase === 'aim') updateAim(dt, input);
+      else if (game.phase === 'sliding') updateSliding(dt, input);
+    }
+    renderer.draw(game);
+  }
+  requestAnimationFrame(frame);
+}
+
+const shot = params.get('shot');
+if (shot) {
+  stageShot(shot);
+  let painted = 0;
+  function paint() {
+    renderer.draw(game);
+    painted += 1;
+    if (painted < 2) requestAnimationFrame(paint);
+    else window.__shotReady = true;
+  }
+  requestAnimationFrame(paint);
+} else {
+  runGame();
+}
+
+window.__quietHouse = game;
