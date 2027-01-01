@@ -45,7 +45,7 @@ export const SHOT_SCENES = {
   takeout: {
     phase: 'sliding',
     end: 4, totalEnds: 4, scores: [5, 5], endScores: [[2, 0], [1, 3], [2, 2]], hammer: 0, thrower: 0, ice: 'heavy',
-    stonesThrown: [7, 7],
+    stonesThrown: [7, 8],
     resting: [
       [0, SHEET.teeX + 0.65, 0.95],
       [1, SHEET.teeX - 0.95, 1.15],

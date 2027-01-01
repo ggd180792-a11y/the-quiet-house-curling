@@ -34,6 +34,7 @@ const game = {
   aim: { angle: 0, speed: 6, curl: 1, preset: 'draw', weightFactor: 1, target: { x: SHEET.teeX, y: 0 }, preview: null },
   sweep: { intensity: 0, stoneId: null },
   trail: [],
+  particles: [],
   message: '',
   subMessage: '',
   shotNote: '',
@@ -56,6 +57,21 @@ let aiStage = 0;
 let aiTimer = 0;
 let trailTimer = 0;
 let lastAimMouse = { x: -999, y: -999 };
+
+// Ice spray and collision sparks: tiny, honest feedback that the stone
+// is really moving through a real sheet.
+function spawnParticles(x, y, count, speed, life, size, color) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = speed * (0.35 + Math.random() * 0.85);
+    game.particles.push({
+      x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+      age: 0, life: life * (0.6 + Math.random() * 0.7),
+      size: size * (0.6 + Math.random() * 0.9), color,
+    });
+  }
+  if (game.particles.length > 420) game.particles.splice(0, game.particles.length - 420);
+}
 
 function announce(message) {
   status.textContent = message;
@@ -325,6 +341,10 @@ function updateSliding(dt, input) {
       intensity > 0 && stone ? { stoneId: stone.id, intensity, bias } : null,
       (a, b, impact) => {
         audio.clack(impact);
+        if (impact > 0.7) {
+          spawnParticles((a.x + b.x) / 2, (a.y + b.y) / 2,
+            Math.min(26, 6 + impact * 5), 0.9 + impact * 0.35, 0.55, 2.6, '255,226,160');
+        }
         if (impact > 2.2) game.message = 'Clack — that one moved';
       }, game.ice);
   }
@@ -333,6 +353,7 @@ function updateSliding(dt, input) {
     trailTimer -= dt;
     if (trailTimer <= 0) {
       game.trail.push({ x: stone.x, y: stone.y, age: 0 });
+      spawnParticles(stone.x - 0.25, stone.y, 3, 0.55, 0.5, 2.2, '110,175,230');
       trailTimer = 0.035;
     }
   }
@@ -562,6 +583,10 @@ function stageShot(name) {
     aimAt(scene.aim.targetX, scene.aim.targetY, 1, scene.aim.preset);
   }
   if (scene.phase === 'endScore' && scene.endResult) {
+    if (scene.thrown && scene.thrown.sweep) {
+      const stone = game.stones.find((st) => st.delivered);
+      if (stone) spawnParticles(stone.x - 0.3, stone.y, 46, 0.8, 0.9, 2.4, '110,175,230');
+    }
     game.countingIds = game.stones
       .filter((s) => s.team === scene.endResult.team && inHouse(s))
       .sort((a, b) => distanceToButton(a) - distanceToButton(b))
@@ -593,6 +618,11 @@ function runGame() {
       game.time += dt;
       for (const point of game.trail) point.age += dt;
       game.trail = game.trail.filter((point) => point.age < 3.2);
+      for (const p of game.particles) {
+        p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt;
+        p.vx *= 0.92; p.vy *= 0.92;
+      }
+      game.particles = game.particles.filter((p) => p.age < p.life);
       if (game.phase === 'aim') updateAim(dt, input);
       else if (game.phase === 'sliding') updateSliding(dt, input);
     }

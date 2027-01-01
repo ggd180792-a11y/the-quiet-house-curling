@@ -359,7 +359,15 @@ export function createRenderer(canvas) {
       ctx.stroke();
     }
     if (!ghost && stone.delivered && game.phase === 'sliding') {
-      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      const lastStone = game.stonesThrown[0] + game.stonesThrown[1] >= 15;
+      ctx.strokeStyle = lastStone ? GOLD : 'rgba(255,255,255,0.75)';
+      if (lastStone) {
+        ctx.save();
+        ctx.globalAlpha = 0.35 + Math.sin(game.time * 6) * 0.15;
+        ctx.fillStyle = GOLD;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.55, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(p.x, p.y, r * 1.22, 0, Math.PI * 2);
@@ -524,8 +532,8 @@ export function createRenderer(canvas) {
     const { points, rest } = game.aim.preview;
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(30,110,165,0.35)';
-    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = 'rgba(30,110,165,0.55)';
+    ctx.lineWidth = 3.4;
     ctx.beginPath();
     points.forEach((point, i) => {
       const p = worldToStage(point.x, point.y);
@@ -573,6 +581,18 @@ export function createRenderer(canvas) {
       id: -99, team: game.thrower, x: SHEET.hackX, y: 0,
       angle: game.aim.angle, active: true, delivered: false,
     }, game);
+  }
+
+  function drawParticles(game) {
+    for (const p of game.particles || []) {
+      const fade = Math.max(0, 1 - p.age / p.life);
+      if (fade <= 0) continue;
+      const at = worldToStage(p.x, p.y);
+      ctx.fillStyle = `rgba(${p.color},${0.85 * fade})`;
+      ctx.beginPath();
+      ctx.arc(at.x, at.y, p.size * (0.6 + fade * 0.6), 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // Who is counting right now, said plainly beside the house — one pill,
@@ -894,6 +914,7 @@ export function createRenderer(canvas) {
     drawAim(game);
     const stones = game.stones.filter((s) => s.active).sort((a, b) => a.y - b.y);
     for (const stone of stones) drawStone(stone, game);
+    drawParticles(game);
     drawThrower(game);
     drawSweepers(game);
     drawSkip(game);
