@@ -47,7 +47,7 @@ export const TEAMS = [
 ];
 
 // Where the sheet sits on the 1280x720 stage, and the scale that follows from it.
-export const VIEW = { x: 54, y: 148, width: 1172 };
+export const VIEW = { x: 36, y: 124, width: 1208 };
 VIEW.scale = VIEW.width / (SHEET.right - SHEET.left);
 VIEW.height = SHEET.halfWidth * 2 * VIEW.scale;
 VIEW.cy = VIEW.y + VIEW.height / 2;
@@ -73,14 +73,14 @@ export const UI = {
   playTwo: { x: 440, y: 362, w: 400, h: 48 },
   endsToggle: { x: 440, y: 420, w: 196, h: 38 },
   difficultyToggle: { x: 644, y: 420, w: 196, h: 38 },
-  deliver: { x: 1046, y: 612, w: 188, h: 62 },
-  nextEnd: { x: 515, y: 618, w: 250, h: 44 },
-  rematch: { x: 515, y: 618, w: 250, h: 44 },
+  deliver: { x: 1046, y: 584, w: 188, h: 62 },
+  nextEnd: { x: 515, y: 590, w: 250, h: 44 },
+  rematch: { x: 515, y: 590, w: 250, h: 44 },
   presets: [
-    { id: 'guard', label: '1 GUARD', x: 54, y: 612, w: 118, h: 44 },
-    { id: 'draw', label: '2 DRAW', x: 182, y: 612, w: 118, h: 44 },
-    { id: 'freeze', label: '3 FREEZE', x: 310, y: 612, w: 128, h: 44 },
-    { id: 'takeout', label: '4 TAKEOUT', x: 448, y: 612, w: 138, h: 44 },
+    { id: 'guard', label: '1 GUARD', x: 54, y: 584, w: 118, h: 44 },
+    { id: 'draw', label: '2 DRAW', x: 182, y: 584, w: 118, h: 44 },
+    { id: 'freeze', label: '3 FREEZE', x: 310, y: 584, w: 128, h: 44 },
+    { id: 'takeout', label: '4 TAKEOUT', x: 448, y: 584, w: 138, h: 44 },
   ],
 };
 

@@ -21,7 +21,7 @@ export const SHOT_SCENES = {
       [1, SHEET.teeX - 1.45, -1.35],
       [0, SHEET.teeX - 1.15, 1.55],
     ],
-    thrown: { team: 0, x: 6.6, y: 1.15, vx: 5.1, vy: -0.34, spin: 1.4, sweep: true, runFor: 1.55 },
+    thrown: { team: 0, x: 10.8, y: 0.95, vx: 4.9, vy: -0.30, spin: 1.4, sweep: true, runFor: 1.35 },
     message: '',
   },
   // Aim: the skip's broom on the button, curl line bending in, weight set.

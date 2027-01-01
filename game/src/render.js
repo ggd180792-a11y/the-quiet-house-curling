@@ -281,8 +281,8 @@ export function createRenderer(canvas) {
       const fade = Math.max(0, 1 - trail[i].age / 3.2);
       if (fade <= 0) continue;
       // The warmed, polished band the brushes leave behind.
-      ctx.strokeStyle = `rgba(255,252,240,${0.38 * fade})`;
-      ctx.lineWidth = STONE_RADIUS * 2 * VIEW.scale * 1.25;
+      ctx.strokeStyle = `rgba(255,214,140,${0.34 * fade})`;
+      ctx.lineWidth = STONE_RADIUS * 2 * VIEW.scale * 1.28;
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       ctx.strokeStyle = `rgba(150,200,235,${0.55 * fade})`;
       ctx.lineWidth = 2;
@@ -295,7 +295,7 @@ export function createRenderer(canvas) {
 
   function drawStone(stone, game, ghost = false) {
     const p = worldToStage(stone.x, stone.y);
-    const r = STONE_RADIUS * VIEW.scale;
+    const r = STONE_RADIUS * VIEW.scale * 1.18;
     const team = TEAMS[stone.team];
     ctx.save();
     if (ghost) ctx.globalAlpha = 0.55;
@@ -575,66 +575,29 @@ export function createRenderer(canvas) {
     }, game);
   }
 
-  // Broadcast inset: the house magnified, so counting stones read at a glance
-  // even while the whole sheet is on screen.
-  function drawHouseCam(game) {
-    if (game.phase === 'menu') return;
-    const cx = 148;
-    const cy = 218;
-    const radius = 70;
-    const scale = 30; // px per world metre inside the inset
-    const map = (x, y) => ({
-      x: cx + (x - SHEET.teeX) * scale,
-      y: cy + y * scale,
-    });
-    ctx.save();
-    ctx.beginPath(); ctx.arc(cx, cy, radius + 5, 0, Math.PI * 2);
+  // Who is counting right now, said plainly beside the house — one pill,
+  // no inset competing with the real rings for the eye.
+  function drawCountingPill(game) {
+    if (game.phase === 'menu' || game.phase === 'endScore' || game.phase === 'matchOver') return;
+    const counting = game.stones.filter((st) => st.active && game.countingIds.includes(st.id));
+    const label = counting.length
+      ? `COUNTING · ${TEAMS[counting[0].team].name} ${counting.length}`
+      : 'HOUSE OPEN';
+    const color = counting.length ? TEAMS[counting[0].team].color : DIM;
+    ctx.font = '800 14px system-ui, sans-serif';
+    const w = ctx.measureText(label).width + 34;
+    const house = worldToStage(SHEET.teeX, -SHEET.houseRadius);
+    const bx = Math.min(house.x - w - 120, STAGE.width - w - 20);
+    const by = VIEW.y + 10;
+    roundRect(bx, by, w, 30, 15);
     ctx.fillStyle = 'rgba(10,28,44,0.92)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(140,190,230,0.55)';
+    ctx.strokeStyle = color;
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.clip();
-    const ice = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius, cy + radius);
-    ice.addColorStop(0, '#e8f3fa');
-    ice.addColorStop(1, '#d3e6f2');
-    ctx.fillStyle = ice;
-    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
-    const colors = ['#2e7fd9', '#f4f9fc', '#d93a2e', '#f4f9fc'];
-    SHEET.rings.forEach((ring, i) => {
-      ctx.fillStyle = colors[i];
-      ctx.beginPath(); ctx.arc(cx, cy, ring * scale, 0, Math.PI * 2); ctx.fill();
-    });
-    ctx.strokeStyle = 'rgba(70,120,165,0.5)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(cx - radius, cy); ctx.lineTo(cx + radius, cy); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx, cy - radius); ctx.lineTo(cx, cy + radius); ctx.stroke();
-    for (const stone of game.stones) {
-      if (!stone.active || stone.x < SHEET.teeX - 2.7) continue;
-      const p = map(stone.x, stone.y);
-      const r = STONE_RADIUS * scale;
-      const team = TEAMS[stone.team];
-      ctx.fillStyle = 'rgba(30,60,90,0.3)';
-      ctx.beginPath(); ctx.ellipse(p.x + 2, p.y + 3, r, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#6d7a85';
-      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = team.color;
-      ctx.beginPath(); ctx.arc(p.x, p.y, r * 0.62, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = team.dark;
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      if (game.countingIds.includes(stone.id)) {
-        ctx.strokeStyle = GOLD;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.35, 0, Math.PI * 2); ctx.stroke();
-      }
-    }
-    ctx.restore();
-    roundRect(cx - 42, cy + radius - 24, 84, 18, 9);
-    ctx.fillStyle = 'rgba(10,28,44,0.85)';
-    ctx.fill();
-    text('HOUSE CAM', cx, cy + radius - 14, 11, INK, 'center', 800);
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(bx + 16, by + 15, 6, 0, Math.PI * 2); ctx.fill();
+    text(label, bx + w / 2 + 8, by + 16, 14, INK, 'center', 800);
   }
 
   // The skip stands behind the house with a broom on the ice, calling the shot.
@@ -721,22 +684,22 @@ export function createRenderer(canvas) {
 
   function drawScoreboard(game) {
     // Top bar: title, score, end and hammer — always on screen.
-    roundRect(54, 26, 1172, 84, 16);
+    roundRect(36, 18, 1208, 84, 16);
     ctx.fillStyle = 'rgba(10,28,44,0.88)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(140,190,230,0.35)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    text('THE QUIET HOUSE', 82, 56, 25, INK, 'left', 800, 'Georgia, serif');
-    text('a curling match at dusk', 83, 86, 14.5, DIM, 'left', 500, 'Georgia, serif');
+    text('THE QUIET HOUSE', 64, 48, 25, INK, 'left', 800, 'Georgia, serif');
+    text('a curling match at dusk', 65, 78, 14.5, DIM, 'left', 500, 'Georgia, serif');
 
     // Team score pills with stones remaining.
     [0, 1].forEach((teamIndex) => {
       const team = TEAMS[teamIndex];
       const cx = teamIndex === 0 ? 520 : 760;
       const isThrower = game.phase !== 'menu' && game.thrower === teamIndex;
-      roundRect(cx - 104, 38, 208, 60, 13);
+      roundRect(cx - 104, 30, 208, 60, 13);
       ctx.fillStyle = isThrower ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.05)';
       ctx.fill();
       if (isThrower) {
@@ -745,27 +708,27 @@ export function createRenderer(canvas) {
         ctx.stroke();
       }
       ctx.fillStyle = team.color;
-      ctx.beginPath(); ctx.arc(cx - 76, 60, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx - 76, 52, 11, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = team.dark;
-      roundRect(cx - 84, 57.5, 16, 5, 2.5); ctx.fill();
-      text(team.name, cx - 56, 60, 19, INK, 'left', 800);
-      text(String(game.scores[teamIndex]), cx + 78, 60, 34, INK, 'center', 800);
+      roundRect(cx - 84, 49.5, 16, 5, 2.5); ctx.fill();
+      text(team.name, cx - 56, 52, 19, INK, 'left', 800);
+      text(String(game.scores[teamIndex]), cx + 78, 52, 34, INK, 'center', 800);
       // Stones still to throw this end.
       const left = 8 - game.stonesThrown[teamIndex];
       for (let i = 0; i < 8; i++) {
         ctx.fillStyle = i < left ? team.light : 'rgba(255,255,255,0.16)';
         ctx.beginPath();
-        ctx.arc(cx - 52 + i * 15, 86, 4.2, 0, Math.PI * 2);
+        ctx.arc(cx - 52 + i * 15, 78, 4.2, 0, Math.PI * 2);
         ctx.fill();
       }
     });
-    text('—', 640, 60, 22, DIM, 'center', 700);
+    text('—', 640, 52, 22, DIM, 'center', 700);
 
     // End and hammer, spelled out so a glance reads the state of the match.
     const endLabel = game.end > game.totalEnds ? `END ${game.end} · EXTRA` : `END ${game.end} / ${game.totalEnds}`;
-    text(endLabel, 1198, 52, 21, INK, 'right', 800);
-    drawHammerIcon(1012, 82, GOLD);
-    text(`HAMMER · ${TEAMS[game.hammer].name}`, 1198, 84, 17, GOLD, 'right', 800);
+    text(endLabel, 1216, 44, 21, INK, 'right', 800);
+    drawHammerIcon(1030, 74, GOLD);
+    text(`HAMMER · ${TEAMS[game.hammer].name}`, 1216, 76, 17, GOLD, 'right', 800);
   }
 
   function button(rect, label, options = {}) {
@@ -781,7 +744,7 @@ export function createRenderer(canvas) {
   }
 
   function drawBottomPanel(game) {
-    roundRect(54, 540, 1172, 150, 16);
+    roundRect(36, 512, 1208, 166, 16);
     ctx.fillStyle = 'rgba(10,28,44,0.88)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(140,190,230,0.35)';
@@ -791,18 +754,18 @@ export function createRenderer(canvas) {
     if (game.phase === 'aim') {
       const team = TEAMS[game.thrower];
       const who = game.mode === 'ai' && game.thrower === 1 ? 'Frost skip is thinking…' : `${team.short} to throw`;
-      text(`${who} · stone ${game.stonesThrown[game.thrower] + 1} of 8`, 82, 570, 20, INK, 'left', 800);
-      text(game.message || 'Aim with the mouse · wheel sets weight · A/D chooses curl', 82, 596, 15, DIM, 'left', 500);
+      text(`${who} · stone ${game.stonesThrown[game.thrower] + 1} of 8`, 82, 542, 20, INK, 'left', 800);
+      text(game.message || 'Aim with the mouse · wheel sets weight · A/D chooses curl', 82, 568, 15, DIM, 'left', 500);
 
       for (const preset of UI.presets) {
         button(preset, preset.label, { active: game.aim.preset === preset.id, size: 15.5 });
       }
 
       // Weight meter with the honest zones of the sport marked on it.
-      const meterX = 626;
+      const meterX = 598;
       const meterW = 380;
-      const meterY = 622;
-      text('WEIGHT', meterX, 600, 13, DIM, 'left', 800);
+      const meterY = 594;
+      text('WEIGHT', meterX, 572, 13, DIM, 'left', 800);
       const frac = Math.min(1, Math.max(0, (game.aim.speed - 4.6) / (9.4 - 4.6)));
       roundRect(meterX, meterY, meterW, 18, 9);
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
@@ -823,10 +786,10 @@ export function createRenderer(canvas) {
       }
 
       // Curl direction, drawn as the bend it will make.
-      const curlX = 626;
-      text(game.aim.curl > 0 ? 'CURL ↷ bends down-sheet' : 'CURL ↶ bends up-sheet', curlX, 570, 15.5, GOLD, 'left', 800);
-      if (game.projection) text(game.projection, 1198, 570, 14.5, '#cfe3f2', 'right', 700);
-      if (game.shotNote) text(game.shotNote, 1198, 596, 13.5, DIM, 'right', 600);
+      const curlX = 598;
+      text(game.aim.curl > 0 ? 'CURL ↷ bends down-sheet' : 'CURL ↶ bends up-sheet', curlX, 542, 15.5, GOLD, 'left', 800);
+      if (game.projection) text(game.projection, 1216, 542, 14.5, '#cfe3f2', 'right', 700);
+      if (game.shotNote) text(game.shotNote, 1216, 568, 13.5, DIM, 'right', 572);
 
       if (!(game.mode === 'ai' && game.thrower === 1)) {
         button(UI.deliver, 'DELIVER  ␣', { primary: true, size: 19 });
@@ -834,42 +797,42 @@ export function createRenderer(canvas) {
     } else if (game.phase === 'sliding') {
       const stone = game.stones.find((s) => s.delivered && s.active);
       const team = stone ? TEAMS[stone.team] : TEAMS[0];
-      text(`${team.short} stone running…`, 82, 570, 20, INK, 'left', 800);
+      text(`${team.short} stone running…`, 82, 542, 20, INK, 'left', 800);
       const canSweep = !(game.mode === 'ai' && stone && stone.team === 1);
       text(canSweep
         ? 'HOLD mouse or SPACE and work it up and down to sweep — warmer ice, straighter and farther · F hurries it'
-        : 'Frost sweepers are on it…', 82, 598, 15.5, DIM, 'left', 500);
+        : 'Frost sweepers are on it…', 82, 570, 15.5, DIM, 'left', 500);
       // Sweep effort meter.
-      text('SWEEP', 82, 634, 13, DIM, 'left', 800);
-      roundRect(150, 626, 420, 16, 8);
+      text('SWEEP', 82, 606, 13, DIM, 'left', 800);
+      roundRect(150, 598, 420, 16, 8);
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
       ctx.fill();
       if (game.sweep.intensity > 0.02) {
-        roundRect(150, 626, Math.max(16, 420 * game.sweep.intensity), 16, 8);
+        roundRect(150, 598, Math.max(16, 420 * game.sweep.intensity), 16, 8);
         ctx.fillStyle = GOLD;
         ctx.fill();
       }
-      if (game.message) text(game.message, 1198, 570, 16, GOLD, 'right', 700);
+      if (game.message) text(game.message, 1216, 542, 16, GOLD, 'right', 700);
     } else if (game.phase === 'endScore' || game.phase === 'matchOver') {
-      text(game.message || '', 640, 578, 24, INK, 'center', 800, 'Georgia, serif');
-      if (game.subMessage) text(game.subMessage, 640, 608, 15.5, DIM, 'center', 500);
+      text(game.message || '', 640, 550, 24, INK, 'center', 800, 'Georgia, serif');
+      if (game.subMessage) text(game.subMessage, 640, 580, 15.5, DIM, 'center', 500);
       if (game.phase === 'endScore') button(UI.nextEnd, `END ${game.end + 1}  →`, { primary: true, size: 18 });
       else button(UI.rematch, 'PLAY AGAIN', { primary: true, size: 18 });
     }
     if (game.phase !== 'menu') {
-      if (game.ice) text(`${game.ice.label.toUpperCase()} · ${game.ice.note}`, 82, 672, 12, DIM, 'left', 700);
+      if (game.ice) text(`${game.ice.label.toUpperCase()} · ${game.ice.note}`, 82, 644, 12, DIM, 'left', 700);
       const parts = [];
       for (let e = 0; e < game.totalEnds; e++) {
         const entry = game.endScores && game.endScores[e];
         parts.push(entry ? `${e + 1}: ${entry[0]}–${entry[1]}` : `${e + 1}: ·`);
       }
-      text(`ENDS   ${parts.join('    ')}`, 640, 672, 13.5, DIM, 'center', 700);
+      text(`ENDS   ${parts.join('    ')}`, 640, 644, 13.5, DIM, 'center', 700);
     }
     if (game.phase === 'menu') {
       text('Draw to the button. Guard it. Take theirs out. Last stone wins the quiet house.',
-        640, 578, 17, DIM, 'center', 500, 'Georgia, serif');
+        640, 550, 17, DIM, 'center', 500, 'Georgia, serif');
       text('Mouse aims · wheel is weight · A/D curl · Space delivers · hold and work the mouse to sweep · H help',
-        640, 610, 14.5, DIM, 'center', 500);
+        640, 582, 14.5, DIM, 'center', 500);
     }
   }
 
@@ -935,7 +898,7 @@ export function createRenderer(canvas) {
     drawSweepers(game);
     drawSkip(game);
     drawCountingLabels(game);
-    drawHouseCam(game);
+    drawCountingPill(game);
     drawScoreboard(game);
     drawBottomPanel(game);
     drawMenu(game);
