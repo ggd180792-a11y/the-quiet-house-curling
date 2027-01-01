@@ -475,8 +475,7 @@ function handleClick(click) {
   }
   if (game.phase === 'matchOver' && insideRect(click.x, click.y, UI.rematch)) {
     game.phase = 'menu';
-    loadSettings();
-stageMenuStones();
+    stageMenuStones();
     return;
   }
   if (isHumanTurn()) {
@@ -660,6 +659,7 @@ function stageShot(name) {
 
 function runGame() {
   const input = createInput(canvas);
+  loadSettings();
   stageMenuStones();
   aimAt(SHEET.teeX, 0, 1, 'draw');
   announce('The Quiet House. Click Play, or press Space.');
