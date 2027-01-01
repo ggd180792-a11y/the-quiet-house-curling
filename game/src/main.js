@@ -48,6 +48,8 @@ const game = {
   paused: false,
   time: 0,
   frozenShot: false,
+  banner: null,
+  snowLevel: 1,
 };
 
 let snapshotBeforeShot = null;
@@ -174,6 +176,12 @@ function startEnd() {
     ? `Extra end — next score wins · ${game.ice.label.toLowerCase()}`
     : `${game.ice.label} — ${game.ice.note}`;
   game.aim.curl = 1;
+  game.snowLevel = 0.5 + Math.random() * 1.1; // the evening's weather, per end
+  game.banner = {
+    title: game.end > game.totalEnds ? 'EXTRA END' : `END ${game.end}`,
+    sub: `${TEAMS[game.hammer].short} holds the hammer · ${game.ice.label.toLowerCase()} ice`,
+    born: game.time,
+  };
   applyPreset('draw');
   aiStage = 0;
   aiTimer = 0;

@@ -150,7 +150,7 @@ export function createRenderer(canvas) {
     // Snow drifting through the lamplight, outside the ice.
     const rand = mulberry(777);
     ctx.fillStyle = 'rgba(240,248,255,0.75)';
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 110 * (game.snowLevel || 1); i++) {
       const seedX = rand() * STAGE.width;
       const seedY = rand() * STAGE.height;
       const fall = 14 + rand() * 22;
@@ -908,6 +908,25 @@ export function createRenderer(canvas) {
       640, 492, 14, '#9db8cc', 'center', 500, 'Georgia, serif');
   }
 
+  // A breath between ends: the end number, who holds the hammer, the ice.
+  function drawBanner(game) {
+    if (!game.banner || game.phase === 'menu') return;
+    const age = game.time - game.banner.born;
+    if (age > 2.4) return;
+    const fade = age < 0.35 ? age / 0.35 : age > 1.8 ? Math.max(0, (2.4 - age) / 0.6) : 1;
+    ctx.save();
+    ctx.globalAlpha = fade * 0.92;
+    roundRect(440, 252, 400, 104, 16);
+    ctx.fillStyle = 'rgba(8,24,40,0.88)';
+    ctx.fill();
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    text(game.banner.title, 640, 296, 40, INK, 'center', 800, 'Georgia, serif');
+    text(game.banner.sub, 640, 330, 15.5, DIM, 'center', 600);
+    ctx.restore();
+  }
+
   function drawHelp(game) {
     if (!game.help) return;
     ctx.fillStyle = 'rgba(4,12,20,0.78)';
@@ -970,6 +989,7 @@ export function createRenderer(canvas) {
       text('PAUSED', 640, 340, 44, INK, 'center', 800, 'Georgia, serif');
       text('P or Space to resume', 640, 386, 16, DIM, 'center', 500);
     }
+    drawBanner(game);
     drawHelp(game);
   }
 
