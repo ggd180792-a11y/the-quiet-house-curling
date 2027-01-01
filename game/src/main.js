@@ -314,6 +314,7 @@ function scoreTheEnd() {
       : `${TEAMS[game.hammer].short} takes the hammer · ${scoreLine}`;
   }
   audio.chime(result.points);
+    audio.applause(result.points >= 2 || result.team !== previousHammer);
   announce(`${game.message}. ${scoreLine}.`);
   game.phase = matchDone ? 'matchOver' : 'endScore';
   if (matchDone) {

@@ -103,6 +103,26 @@ export function createAudio() {
       osc.stop(t + 0.18);
     },
 
+    /** A small rink's applause: soft noise swelling and settling. */
+    applause(big) {
+      if (!ensure() || muted) return;
+      const t = ctx.currentTime;
+      const source = ctx.createBufferSource();
+      source.buffer = noiseBuffer(2.4);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1400;
+      filter.Q.value = 0.45;
+      const gain = ctx.createGain();
+      const peak = big ? 0.16 : 0.09;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(peak, t + 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + (big ? 2.2 : 1.4));
+      source.connect(filter).connect(gain).connect(master);
+      source.start(t);
+      source.stop(t + 2.4);
+    },
+
     chime(points) {
       if (!ensure() || muted) return;
       const notes = [523.25, 659.25, 783.99, 1046.5];
