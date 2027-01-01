@@ -597,6 +597,23 @@ export function createRenderer(canvas) {
     }, game);
   }
 
+  // The previous stone's line, left faintly on the ice while you aim:
+  // curlers read the last shot to call the next one.
+  function drawLastPath(game) {
+    if (game.phase !== 'aim' || !game.lastPath || game.lastPath.length < 3) return;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(90,140,190,0.35)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([2, 7]);
+    ctx.beginPath();
+    game.lastPath.forEach((point, i) => {
+      const p = worldToStage(point.x, point.y);
+      if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawParticles(game) {
     for (const p of game.particles || []) {
       const fade = Math.max(0, 1 - p.age / p.life);
@@ -934,6 +951,7 @@ export function createRenderer(canvas) {
     drawArena(game);
     drawIce();
     drawBrushTrail(game);
+    drawLastPath(game);
     drawAim(game);
     const stones = game.stones.filter((s) => s.active).sort((a, b) => a.y - b.y);
     for (const stone of stones) drawStone(stone, game);

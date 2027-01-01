@@ -34,6 +34,7 @@ const game = {
   aim: { angle: 0, speed: 6, curl: 1, preset: 'draw', weightFactor: 1, target: { x: SHEET.teeX, y: 0 }, preview: null },
   sweep: { intensity: 0, stoneId: null },
   trail: [],
+  lastPath: [],
   particles: [],
   message: '',
   subMessage: '',
@@ -164,6 +165,7 @@ function startEnd() {
   game.stones = [];
   game.stonesThrown = [0, 0];
   game.trail = [];
+  game.lastPath = [];
   game.countingIds = [];
   game.endResult = null;
   game.thrower = throwerForStone(game.hammer, game.stonesThrown);
@@ -204,6 +206,7 @@ function deliver() {
   game.slideTime = 0;
   restFor = 0;
   trailTimer = 0;
+  game.lastPath = [];
   game.message = '';
   audio.unlock();
   announce(`${TEAMS[stone.team].short} stone away.`);
@@ -367,6 +370,12 @@ function updateSliding(dt, input) {
     }
   }
 
+  if (stone && stoneSpeed(stone) > 0.2) {
+    const last = game.lastPath[game.lastPath.length - 1];
+    if (!last || Math.hypot(stone.x - last.x, stone.y - last.y) > 0.35) {
+      game.lastPath.push({ x: stone.x, y: stone.y });
+    }
+  }
   const fastest = Math.max(0, ...game.stones.filter((s) => s.active).map(stoneSpeed));
   audio.setRumble(fastest, intensity > 0.08);
   audio.setBrush(intensity);
@@ -540,6 +549,7 @@ function stageMenuStones() {
     [1, SHEET.teeX + 1.1, 0.9], [0, SHEET.teeX + 1.0, -1.1],
   ].map(([team, x, y]) => makeStone(team, x, y));
   game.trail = [];
+  game.lastPath = [];
   game.countingIds = [];
   game.scores = [0, 0];
   game.end = 1;
