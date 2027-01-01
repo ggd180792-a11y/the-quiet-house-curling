@@ -852,9 +852,14 @@ export function createRenderer(canvas) {
       text(game.message || '', 640, 550, 24, INK, 'center', 800, 'Georgia, serif');
       if (game.subMessage) text(game.subMessage, 640, 580, 15.5, DIM, 'center', 500);
       if (game.phase === 'endScore') button(UI.nextEnd, `END ${game.end + 1}  →`, { primary: true, size: 18 });
-      else button(UI.rematch, 'PLAY AGAIN', { primary: true, size: 18 });
+      else {
+        const st = game.stats || { steals: [0, 0], blanks: 0, bestEnd: [0, 0] };
+        text(`Steals  Ember ${st.steals[0]} · Frost ${st.steals[1]}      Blank ends  ${st.blanks}      Best end  Ember ${st.bestEnd[0]} · Frost ${st.bestEnd[1]}`,
+          640, 656, 14.5, DIM, 'center', 700);
+        button(UI.rematch, 'PLAY AGAIN', { primary: true, size: 18 });
+      }
     }
-    if (game.phase !== 'menu') {
+    if (game.phase !== 'menu' && game.phase !== 'matchOver') {
       if (game.ice) text(`${game.ice.label.toUpperCase()} · ${game.ice.note}`, 82, 644, 12, DIM, 'left', 700);
       const parts = [];
       for (let e = 0; e < game.totalEnds; e++) {
@@ -882,6 +887,8 @@ export function createRenderer(canvas) {
     button(UI.endsToggle, `${game.totalEnds} ENDS`, { size: 15 });
     const difficultyLabel = { club: 'FROST · CLUB', skip: 'FROST · SKIP', champion: 'FROST · CHAMPION' }[game.difficulty];
     button(UI.difficultyToggle, difficultyLabel, { size: 15 });
+    text({ club: 'Frost, friendly club hand', skip: 'Frost, a proper skip', champion: 'Frost, champion — bring your best' }[game.difficulty],
+      640, 470, 14, '#9db8cc', 'center', 500, 'Georgia, serif');
   }
 
   function drawHelp(game) {
