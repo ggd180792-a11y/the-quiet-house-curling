@@ -888,7 +888,7 @@ export function createRenderer(canvas) {
     const difficultyLabel = { club: 'FROST · CLUB', skip: 'FROST · SKIP', champion: 'FROST · CHAMPION' }[game.difficulty];
     button(UI.difficultyToggle, difficultyLabel, { size: 15 });
     text({ club: 'Frost, friendly club hand', skip: 'Frost, a proper skip', champion: 'Frost, champion — bring your best' }[game.difficulty],
-      640, 470, 14, '#9db8cc', 'center', 500, 'Georgia, serif');
+      640, 492, 14, '#9db8cc', 'center', 500, 'Georgia, serif');
   }
 
   function drawHelp(game) {
