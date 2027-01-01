@@ -866,7 +866,7 @@ export function createRenderer(canvas) {
     if (game.phase === 'menu') {
       text('Draw to the button. Guard it. Take theirs out. Last stone wins the quiet house.',
         640, 550, 17, DIM, 'center', 500, 'Georgia, serif');
-      text('Mouse aims · wheel is weight · A/D curl · Space delivers · hold and work the mouse to sweep · H help',
+      text('Mouse aims · wheel is weight · A/D curl · Space delivers · hold and work the mouse to sweep · G skip call · H help',
         640, 582, 14.5, DIM, 'center', 500);
     }
   }
@@ -906,6 +906,7 @@ export function createRenderer(canvas) {
       '            runs straighter and farther on warmed ice. A/D while',
       '            sweeping coaxes the line sideways. Ice changes per end.',
       'SHOTS    1 Guard · 2 Draw · 3 Freeze · 4 Takeout',
+      'SKIP     G asks your skip to call the shot for you',
       '',
       'First four stones: guards in front of the house cannot be removed',
       '(free-guard zone). A stone short of the red hog line, out the side,',

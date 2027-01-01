@@ -13,6 +13,7 @@ export const ACTION = {
   help: 'help',
   mute: 'mute',
   restart: 'restart',
+  skipCall: 'skip-call',
   confirm: 'confirm',
 };
 
@@ -84,6 +85,7 @@ export function createInput(canvas) {
     else if (key === 'h' || key === '?') state.actions.push(ACTION.help);
     else if (key === 'm') state.actions.push(ACTION.mute);
     else if (key === 'r') state.actions.push(ACTION.restart);
+    else if (key === 'g') state.actions.push(ACTION.skipCall);
     if (key.startsWith('arrow')) event.preventDefault();
   });
   window.addEventListener('keyup', (event) => {

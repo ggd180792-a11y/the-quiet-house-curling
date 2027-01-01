@@ -482,6 +482,19 @@ function handleActions(actions, input) {
       } else if (action === ACTION.weightUp || action === ACTION.weightDown) {
         const factor = clamp(game.aim.weightFactor * (action === ACTION.weightUp ? 1.025 : 0.976), 0.72, 1.65);
         aimAt(game.aim.target.x, game.aim.target.y, factor, game.aim.preset);
+      } else if (action === ACTION.skipCall) {
+        // Ask your skip: the same search Frost uses, called for your team.
+        const call = chooseAiShot(game.stones, game.thrower, {
+          hammer: game.hammer, stonesThrown: game.stonesThrown,
+          deliveryNumber: game.stonesThrown[0] + game.stonesThrown[1] + 1,
+          difficulty: 'skip', ice: game.ice,
+        });
+        game.aim.angle = call.angle; game.aim.speed = call.speed;
+        game.aim.curl = call.curl; game.aim.preset = call.kind;
+        game.aim.preview = previewPath(call.angle, call.speed, call.curl, game.ice);
+        game.aim.target = { ...game.aim.preview.rest };
+        game.message = `Skip calls the ${call.kind} — Space to throw it, or move the broom`;
+        game.projection = projectShot();
       } else if (action.startsWith(`${ACTION.preset}:`)) {
         applyPreset(['guard', 'draw', 'freeze', 'takeout'][Number(action.split(':')[1]) - 1]);
       }
