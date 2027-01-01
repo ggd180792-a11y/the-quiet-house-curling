@@ -435,6 +435,23 @@ function isHumanTurn() {
   return game.phase === 'aim' && !(game.mode === 'ai' && game.thrower === 1);
 }
 
+// The rink remembers how you like it: ends and Frost's hand persist.
+function saveSettings() {
+  try {
+    localStorage.setItem('quiet-house', JSON.stringify({
+      totalEnds: game.totalEnds, difficulty: game.difficulty,
+    }));
+  } catch { /* private mode: play on without memory */ }
+}
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('quiet-house') || 'null');
+    if (!saved) return;
+    if ([2, 4, 6].includes(saved.totalEnds)) game.totalEnds = saved.totalEnds;
+    if (['club', 'skip', 'champion'].includes(saved.difficulty)) game.difficulty = saved.difficulty;
+  } catch { /* corrupted save: defaults stand */ }
+}
+
 function handleClick(click) {
   audio.unlock();
   if (game.help) { game.help = false; return; }
@@ -443,9 +460,11 @@ function handleClick(click) {
     else if (insideRect(click.x, click.y, UI.playTwo)) startMatch('two');
     else if (insideRect(click.x, click.y, UI.endsToggle)) {
       game.totalEnds = game.totalEnds === 2 ? 4 : game.totalEnds === 4 ? 6 : 2;
+      saveSettings();
     } else if (insideRect(click.x, click.y, UI.difficultyToggle)) {
       game.difficulty = game.difficulty === 'club' ? 'skip'
         : game.difficulty === 'skip' ? 'champion' : 'club';
+      saveSettings();
     }
     return;
   }
@@ -456,7 +475,8 @@ function handleClick(click) {
   }
   if (game.phase === 'matchOver' && insideRect(click.x, click.y, UI.rematch)) {
     game.phase = 'menu';
-    stageMenuStones();
+    loadSettings();
+stageMenuStones();
     return;
   }
   if (isHumanTurn()) {
