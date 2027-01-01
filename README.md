@@ -27,8 +27,10 @@ node serve.ts        # then open http://localhost:8080
   Club, Skip, Champion — from the menu.
 - The ice changes every end (true, keen, heavy) and the physics, preview and
   AI all read it. Sweeping is directional: hold A/D while brushing to coax
-  the line. A counting pill keeps the counting stones readable, and the
-  skip calls HURRY HARD / WHOA from behind the house.
+  the line. A pill by the house calls who is counting — or stealing —
+  and the skip calls HURRY HARD / WHOA from behind the house. Press **G**
+  and your own skip calls the shot for you; the hammer stone glows gold,
+  sweeping throws ice spray, and a scored end bursts quietly over the house.
 
 Static files under `game/`, no build step, no network requests, no libraries.
 `main.ts` hands the game in for the make.fun curling competition, writing the

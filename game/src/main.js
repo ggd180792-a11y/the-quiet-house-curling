@@ -260,6 +260,9 @@ function finishShot() {
   }
   game.thrower = throwerForStone(game.hammer, game.stonesThrown);
   game.phase = 'aim';
+  if (game.stonesThrown[0] + game.stonesThrown[1] === 15) {
+    game.message = `Last stone — the hammer decides the end · ${game.message}`;
+  }
   aiStage = 0;
   aiTimer = 0;
   const counting = countingNow(game.stones);
