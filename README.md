@@ -30,7 +30,9 @@ node serve.ts        # then open http://localhost:8080
   the line. A pill by the house calls who is counting — or stealing —
   and the skip calls HURRY HARD / WHOA from behind the house. Press **G**
   and your own skip calls the shot for you; the hammer stone glows gold,
-  sweeping throws ice spray, and a scored end bursts quietly over the house.
+  sweeping throws ice spray, a scored end bursts quietly over the house to
+  a little applause, and the last stone's line stays faintly on the ice
+  while you aim the next one. Ends open with a banner; the snow changes.
 
 Static files under `game/`, no build step, no network requests, no libraries.
 `main.ts` hands the game in for the make.fun curling competition, writing the
