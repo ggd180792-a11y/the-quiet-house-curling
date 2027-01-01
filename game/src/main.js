@@ -663,6 +663,13 @@ function runGame() {
   stageMenuStones();
   aimAt(SHEET.teeX, 0, 1, 'draw');
   announce('The Quiet House. Click Play, or press Space.');
+  // Stepping away mid-stone should not cost you the end.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && game.phase !== 'menu') game.paused = true;
+  });
+  window.addEventListener('blur', () => {
+    if (game.phase === 'sliding') game.paused = true;
+  });
   let last = performance.now();
 
   function frame(now) {
