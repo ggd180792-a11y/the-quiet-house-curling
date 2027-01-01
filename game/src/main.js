@@ -286,6 +286,12 @@ function scoreTheEnd() {
     game.stats.bestEnd[result.team] = Math.max(game.stats.bestEnd[result.team], result.points);
   }
   game.hammer = nextHammer(game.hammer, result.team);
+  if (result.team !== -1) {
+    // A quiet burst over the house: gold for a score, brighter for a steal.
+    const color = result.team === 0 ? '255,179,163' : '169,212,255';
+    spawnParticles(SHEET.teeX, 0, 40 + result.points * 22, 1.6, 1.15, 3, color);
+    spawnParticles(SHEET.teeX, 0, 26, 1.1, 1.3, 2.6, '242,193,78');
+  }
 
   const tied = game.scores[0] === game.scores[1];
   const matchDone = game.end >= game.totalEnds && !tied;
