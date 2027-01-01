@@ -226,6 +226,20 @@ export function createRenderer(canvas) {
     ctx.beginPath(); ctx.arc(emblem.x, emblem.y, 52, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath(); ctx.arc(emblem.x, emblem.y, 34, 0, Math.PI * 2); ctx.stroke();
 
+    // Lamp sheen: two soft diagonal bands lying on the ice.
+    for (const [bx, alpha] of [[VIEW.x + 260, 0.10], [VIEW.x + 760, 0.13]]) {
+      const sheen = ctx.createLinearGradient(bx, top, bx + 340, bottom);
+      sheen.addColorStop(0, 'rgba(255,255,255,0)');
+      sheen.addColorStop(0.5, `rgba(255,248,225,${alpha})`);
+      sheen.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = sheen;
+      ctx.save();
+      ctx.translate(bx, top);
+      ctx.transform(1, 0, -0.45, 1, 0, 0);
+      ctx.fillRect(0, 0, 340, VIEW.height);
+      ctx.restore();
+    }
+
     drawHouse();
     line(6.4, 'rgba(205,45,38,0.45)', 4);               // near hog line
     line(SHEET.hogX, 'rgba(205,45,38,0.85)', 5);       // far hog line
@@ -600,8 +614,9 @@ export function createRenderer(canvas) {
   function drawCountingPill(game) {
     if (game.phase === 'menu' || game.phase === 'endScore' || game.phase === 'matchOver') return;
     const counting = game.stones.filter((st) => st.active && game.countingIds.includes(st.id));
+    const stealing = counting.length && counting[0].team !== game.hammer;
     const label = counting.length
-      ? `COUNTING · ${TEAMS[counting[0].team].name} ${counting.length}`
+      ? `${stealing ? 'STEALING' : 'COUNTING'} · ${TEAMS[counting[0].team].name} ${counting.length}`
       : 'HOUSE OPEN';
     const color = counting.length ? TEAMS[counting[0].team].color : DIM;
     ctx.font = '800 14px system-ui, sans-serif';
