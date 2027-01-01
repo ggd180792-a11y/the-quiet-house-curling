@@ -865,6 +865,12 @@ export function createRenderer(canvas) {
         ctx.fill();
       }
       if (game.message) text(game.message, 1216, 542, 16, GOLD, 'right', 700);
+      if (stone && stone.active) {
+        const speed = Math.hypot(stone.vx, stone.vy);
+        const toButton = Math.hypot(stone.x - SHEET.teeX, stone.y);
+        text(`${toButton.toFixed(1)} m to the button · ${speed.toFixed(1)} m/s`,
+          1216, 570, 14.5, DIM, 'right', 700);
+      }
     } else if (game.phase === 'endScore' || game.phase === 'matchOver') {
       text(game.message || '', 640, 550, 24, INK, 'center', 800, 'Georgia, serif');
       if (game.subMessage) text(game.subMessage, 640, 580, 15.5, DIM, 'center', 500);
